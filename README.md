@@ -11,15 +11,29 @@ Hardware OpenGL rendering is **enabled out of the box** (`performance.softwareRe
 
 ---
 
-## Screenshots
+## Demo & Screenshots
 
-![VerticalShell right corner pocket, dynamic notch, and notification toast](docs/screenshots/right-pocket.webp)
+![VerticalShell live tour](docs/screenshots/demo.webp)
 
-| Keybinds Sheet (`Super+/`) | Floating Notebook (`Super+Alt+B`) | Launcher |
+*15-second tour (right pocket with media card, notch song shelf, floating notebook, launcher, keybinds sheet, and local todos). [Watch or download full 1280×800 30 fps MP4](docs/screenshots/demo.mp4).*
+
+| Dynamic Notch Song Shelf (`Super+\`) | Right Pocket & Media Card (`Super+N`) | Desktop Menu & Wallpaper Picker |
 | :---: | :---: | :---: |
-| ![Keybinds sheet](docs/screenshots/keybinds.webp) | ![Floating daily notebook](docs/screenshots/notebook.webp) | ![Launcher](docs/screenshots/launcher.webp) |
+| ![Song shelf in the notch](docs/screenshots/shelf.webp) | ![Right pocket and media card](docs/screenshots/right-media.webp) | ![Desktop right-click menu](docs/screenshots/desktop-menu.webp) |
 
-*Captured in a nested Hyprland 1440×900 hardware-OpenGL session with default settings.*
+| Local Todos Pocket (`Super+A`) | Quick-Add Todo Drop (`Super+Alt+T`) | Focus Timer Pill (`Super+Alt+C`) |
+| :---: | :---: | :---: |
+| ![Left pocket todos](docs/screenshots/left-todos.webp) | ![Quick-add todo drop](docs/screenshots/todo-drop.webp) | ![Focus timer pill](docs/screenshots/timer.webp) |
+
+| Keybinds Sheet (`Super+/`) | Floating Notebook (`Super+Alt+B`) | Synced Lyrics & Toast |
+| :---: | :---: | :---: |
+| ![Keybinds sheet](docs/screenshots/keybinds.webp) | ![Floating daily notebook](docs/screenshots/notebook.webp) | ![Synced lyrics and notification toast](docs/screenshots/notif.webp) |
+
+| Launcher | Quick Settings & Notification |
+| :---: | :---: |
+| ![Launcher](docs/screenshots/launcher.webp) | ![Right corner pocket and notification](docs/screenshots/right-pocket.webp) |
+
+*Captured inside an isolated nested Hyprland 1440×900 hardware-OpenGL session using procedural sample wallpapers, synthetic Navidrome tracks, and sample local todos.*
 
 ---
 
