@@ -106,7 +106,9 @@ Item {
     }
 
     readonly property bool osdBright: info?.kind === "brightness"
-    readonly property real osdValue: osdBright ? (Brightness.active?.fraction ?? 0) : Math.max(0, Math.min(1, info?.value ?? 0))
+    readonly property bool osdBrightDdc: osdBright && info?.value === undefined && Brightness.active !== null
+    readonly property real osdValue: osdBrightDdc ? (Brightness.active?.fraction ?? 0)
+        : Math.max(0, Math.min(1, info?.value ?? Brightness.active?.fraction ?? 0))
     readonly property bool osdMuted: info?.muted ?? false
     readonly property string osdIcon: {
         if (info?.kind === "brightness")
@@ -572,7 +574,7 @@ Item {
 
         // ---------------------------------------------------------- osd
         Item {
-            visible: root.kind === "osd" && !root.osdBright
+            visible: root.kind === "osd" && !root.osdBrightDdc
             anchors.verticalCenter: parent.verticalCenter
             width: 120; height: 5
             Rectangle { anchors.fill: parent; radius: 2.5; color: Qt.rgba(1, 1, 1, 0.14) }
@@ -582,7 +584,7 @@ Item {
                 width: Math.max(height, parent.width * volSpring.value)
                 Spring {
                     id: volSpring
-                    target: (root.kind === "osd" && !root.osdBright) ? root.osdValue : 0
+                    target: (root.kind === "osd" && !root.osdBrightDdc) ? root.osdValue : 0
                     omega: 24; damping: 0.8; epsilon: 0.002
                     onTargetChanged: if (!root.visible || root.kind !== "osd") snap()
                 }
@@ -596,18 +598,18 @@ Item {
             }
         }
         ChipText {
-            visible: root.kind === "osd" && !root.osdBright
+            visible: root.kind === "osd" && !root.osdBrightDdc
             width: 26
             horizontalAlignment: Text.AlignRight
-            text: Math.round((root.info?.value ?? 0) * 100)   // volume can sit above 100%
+            text: Math.round((root.osdBright ? root.osdValue : (root.info?.value ?? 0)) * 100)   // volume can sit above 100%
             color: Theme.textDim
         }
         Column {
-            visible: root.kind === "osd" && root.osdBright
+            visible: root.kind === "osd" && root.osdBrightDdc
             anchors.verticalCenter: parent.verticalCenter
             spacing: 4
             Repeater {
-                model: root.visible && root.kind === "osd" && root.osdBright && Brightness.active ? [Brightness.active] : []
+                model: root.visible && root.kind === "osd" && root.osdBrightDdc ? [Brightness.active] : []
                 delegate: Row {
                     id: level
                     required property var modelData
