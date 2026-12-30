@@ -160,8 +160,8 @@ Scope {
     // While it is up Hyprland sits in the "wsdial" submap. A layer cannot ask for this itself:
     // Hyprland ignores its shortcut inhibitor.
     function submap(name) {
-        if (name === "global") Hyprland.dispatch("submap reset");
-        else Hyprland.dispatch("submap " + name);
+        if (name === "global") Hyprland.dispatch('hl.dsp.submap("reset")');
+        else Hyprland.dispatch('hl.dsp.submap(' + JSON.stringify(name) + ')');
     }
     Component.onCompleted: submap("global")     // in case the shell died with the panel up
 

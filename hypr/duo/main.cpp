@@ -51,11 +51,14 @@
 #undef protected
 
 #include <hyprland/src/plugins/PluginAPI.hpp>
+#include <hyprland/src/ipc/s1/S1.hpp>
 #include <hyprland/src/pointer/PointerManager.hpp>
 #include <hyprland/src/config/ConfigValue.hpp>
-#include <hyprland/src/desktop/Workspace.hpp>
+#include <hyprland/src/workspace/HLWorkspace.hpp>
+#include <hyprland/src/workspace/query/Query.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
-#include <hyprland/src/desktop/view/Window.hpp>
+#include <hyprland/src/desktop/view/window/Window.hpp>
+#include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/managers/SessionLockManager.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
@@ -81,7 +84,7 @@ static constexpr const char* DUO_VERSION = "2.2";
 
 // ---------------------------------------------------------------- state ----
 struct SPage {
-    WORKSPACEID      ws = WORKSPACE_INVALID;
+    std::string       ws;
     SP<IFramebuffer> shot; // empty for the live page
 };
 
@@ -143,7 +146,7 @@ static double                               g_bend     = 1;     // size of the c
 static constexpr double                     BEND_SIZE  = 0.17;  // half the bend, in half widths of the screen
 static uint64_t                             g_turns    = 0;
 static SProgram                             g_base, g_leaf, g_curve;
-static SP<SHyprCtlCommand>                  g_cmd;
+static SP<IPC::Socket1::SCommand>                  g_cmd;
 static std::vector<CHyprSignalListener>     g_listeners;
 
 static std::string offFile() {
@@ -240,11 +243,11 @@ static SP<IFramebuffer> shoot(PHLMONITOR mon, PHLWORKSPACE ws, PHLWORKSPACE inco
     FB->setImageDescription(mon->workBufferImageDescription());
 
     // for this one render the old workspace is the visible one
-    const bool INVIS = incoming && incoming->m_visible, WASVIS = ws && ws->m_visible, WASFORCED = ws && ws->m_forceRendering;
+    const bool INVIS = incoming && incoming->visible(), WASVIS = ws && ws->visible(), WASFORCED = ws && ws->m_forceRendering;
     if (incoming)
-        incoming->m_visible = false;
+        incoming->setVisible(false);
     if (ws) {
-        ws->m_visible        = true;
+        ws->setVisible(true);
         ws->m_forceRendering = true;
     }
 
@@ -252,45 +255,47 @@ static SP<IFramebuffer> shoot(PHLMONITOR mon, PHLWORKSPACE ws, PHLWORKSPACE inco
     CRegion    all{0, 0, mon->m_transformedSize.x, mon->m_transformedSize.y};
     const bool OK = R->beginFullFakeRender(mon, all, FB);
     if (OK) {
-        R->m_bRenderingSnapshot = true;
-        R->draw(CClearPassElement::SClearData{CHyprColor(0, 0, 0, 1)});
-        R->startRenderPass();
+        auto& ctx = R->context();
+        const bool wasSnapshot = ctx.m_renderingSnapshot;
+        ctx.m_renderingSnapshot = true;
+        R->draw(ctx, CClearPassElement::SClearData{CHyprColor(0, 0, 0, 1)});
+        R->startRenderPass(ctx);
 
         const auto LAYERS = [&](size_t level) { // layer-shell: background, bottom, top, overlay
             for (const auto& ls : mon->m_layerSurfaceLayers[level]) {
                 if (const auto LS = ls.lock(); LS)
-                    R->renderLayer(LS, mon, NOW);
+                    R->renderLayer(ctx, LS, mon, NOW);
             }
         };
-        R->renderBackground(mon);
+        R->renderBackground(ctx, mon);
         LAYERS(0);
         LAYERS(1);
 
         const auto WINDOWS = [&](PHLWORKSPACE w) {
             if (Fullscreen::controller()->hasFullscreen(w))
-                R->renderWorkspaceWindowsFullscreen(mon, w, NOW);
+                R->renderWorkspaceWindowsFullscreen(ctx, mon, w, NOW);
             else
-                R->renderWorkspaceWindows(mon, w, NOW);
+                R->renderWorkspaceWindows(ctx, mon, w, NOW);
         };
         if (ws)
             WINDOWS(ws);
         if (mon->m_activeSpecialWorkspace)
             WINDOWS(mon->m_activeSpecialWorkspace);
         for (const auto& w : Desktop::windowState()->windows()) {
-            if (w && w->m_isMapped && !w->isHidden() && w->m_pinned && w->m_isFloating && R->shouldRenderWindow(w, mon))
-                R->renderWindow(w, mon, NOW, true, Render::RENDER_PASS_ALL);
+            if (w && w->mapped() && !w->isHidden() && (w->m_state & Desktop::View::WINDOW_STATE_PINNED) && w->isFloating() && R->shouldRenderWindow(w, mon))
+                R->renderWindow(ctx, w, mon, w->presentation().renderPresentation(), NOW, true, Render::RENDER_PASS_ALL);
         }
         LAYERS(2);
         LAYERS(3);
 
         R->endRender();
-        R->m_bRenderingSnapshot = false;
+        ctx.m_renderingSnapshot = wasSnapshot;
     }
 
     if (incoming)
-        incoming->m_visible = INVIS;
+        incoming->setVisible(INVIS);
     if (ws) {
-        ws->m_visible        = WASVIS;
+        ws->setVisible(WASVIS);
         ws->m_forceRendering = WASFORCED;
     }
 
@@ -329,22 +334,22 @@ class CFoldElement : public IPassElement {
     CFoldElement(SP<SFold> fold) : m_fold(fold) {}
     virtual ~CFoldElement() = default;
 
-    virtual std::vector<UP<IPassElement>> draw() override {
+    virtual std::vector<UP<IPassElement>> draw(Render::CRenderContext& ctx) override {
 #ifdef DUO_PROFILE
         glFinish();
         const auto   T0 = Clock::now();
-        render();
+        render(ctx);
         glFinish();
         profile(std::chrono::duration<double, std::milli>(Clock::now() - T0).count());
 #else
-        render();
+        render(ctx);
 #endif
         return {};
     }
-    virtual bool needsLiveBlur() override {
+    virtual bool needsLiveBlur(Render::CRenderContext&) override {
         return false;
     }
-    virtual bool needsPrecomputeBlur() override {
+    virtual bool needsPrecomputeBlur(Render::CRenderContext&) override {
         return false;
     }
     virtual const char* passName() override {
@@ -353,25 +358,25 @@ class CFoldElement : public IPassElement {
     virtual ePassElementType type() override {
         return EK_CUSTOM;
     }
-    virtual bool undiscardable() override {
+    virtual bool undiscardable(Render::CRenderContext&) override {
         return true;
     }
     // the fold moves pixels that sit under opaque bars into view, so nothing below may be culled
-    virtual bool disableSimplification() override {
+    virtual bool disableSimplification(Render::CRenderContext&) override {
         return true;
     }
 
   private:
     SP<SFold> m_fold;
 
-    void      render();
+    void      render(Render::CRenderContext& ctx);
 };
 
 
-void CFoldElement::render() {
+void CFoldElement::render(Render::CRenderContext& ctx) {
     const auto MON = m_fold->monitor.lock();
     auto&      B   = m_fold->book;
-    const auto CUR = g_pHyprRenderer->m_renderData.currentFB;
+    const auto CUR = ctx.m_data.currentFB;
     if (!MON || !CUR || !fbId(CUR) || B.pages.empty() || B.live >= B.pages.size() || !buildPrograms())
         return;
 
@@ -643,7 +648,7 @@ static void warmUpSoon() {
 }
 
 static void onWorkspace(PHLWORKSPACE ws) {
-    if (!ws || ws->m_isSpecialWorkspace)
+    if (!ws || (ws->type() == Workspace::eWorkspaceType::SPECIAL))
         return;
     const auto MON = ws->m_monitor.lock();
     if (!MON || MON->m_activeWorkspace != ws)
@@ -665,8 +670,12 @@ static void onWorkspace(PHLWORKSPACE ws) {
     }
 
     // Hyprland has just set up its slide; the side it comes from is the direction (wrap-around included)
-    const auto FROM    = ws->m_renderOffset->value();
-    const bool FORWARD = std::abs(FROM.x) + std::abs(FROM.y) > 1 ? FROM.x + FROM.y > 0 : ws->m_id > OLD->m_id;
+    const auto FROM = ws->m_renderOffset->value();
+    const auto ID = ws->numberedID(), OLD_ID = OLD->numberedID();
+    const auto SELECTOR = Workspace::selector(*ws), OLD_SELECTOR = Workspace::selector(*OLD);
+    bool forward = ID != OLD_ID ? ID > OLD_ID : SELECTOR > OLD_SELECTOR;
+    if (std::abs(FROM.x) + std::abs(FROM.y) > 1)
+        forward = FROM.x + FROM.y > 0;
 
     ws->m_renderOffset->setValueAndWarp(Vector2D{0, 0});
     ws->m_alpha->setValueAndWarp(1.F);
@@ -700,27 +709,29 @@ static void onWorkspace(PHLWORKSPACE ws) {
         F          = makeShared<SFold>();
         F->monitor = MON;
         F->last    = Clock::now();
-        F->book.pages.push_back({OLD->m_id, nullptr});
+        F->book.pages.push_back({OLD_SELECTOR, nullptr});
     }
     F->ending                        = false;
     F->key                           = since(g_lastKeyAt) < KEY_RECENT ? g_lastKey : 0;
     F->keyAt                         = g_lastKeyAt;
     auto& B                          = F->book;
-    B.pages[B.live].ws               = OLD->m_id;
+    B.pages[B.live].ws               = OLD_SELECTOR;
     B.pages[B.live].shot             = SHOT;
-    B.turnTo(SPage{ws->m_id, nullptr}, FORWARD, g_pages, [](const SPage& a, const SPage& b) { return a.ws == b.ws; });
+    B.turnTo(SPage{SELECTOR, nullptr}, forward, g_pages, [](const SPage& a, const SPage& b) { return a.ws == b.ws; });
     B.pages[B.live].shot.reset(); // the live page is drawn from the screen; a page come back to still held its old picture
     ++g_turns;
 
     g_pHyprRenderer->damageMonitor(MON);
 }
 
-static void onStage(eRenderStage stage) {
-    if ((stage != RENDER_POST_WINDOWS && stage != RENDER_LAST_MOMENT) || g_pHyprRenderer->m_bRenderingSnapshot || g_pHyprRenderer->m_renderMode != Render::RENDER_MODE_NORMAL)
+static void onStage(const Event::SRenderStageEvent& event) {
+    const auto stage = event.stage;
+    if ((stage != RENDER_POST_WINDOWS && stage != RENDER_LAST_MOMENT) || !event.context || !event.monitor)
         return;
-    const auto MON = g_pHyprRenderer->m_renderData.pMonitor.lock();
-    if (!MON)
+    auto& ctx = event.context->get();
+    if (ctx.m_renderingSnapshot || ctx.m_mode != Render::RENDER_MODE_NORMAL)
         return;
+    const auto& MON = event.monitor;
 
     const auto IT = g_folds.find(MON->m_id);
     if (IT == g_folds.end())
@@ -758,7 +769,7 @@ static void onStage(eRenderStage stage) {
     }
 
     if (going)
-        g_pHyprRenderer->m_renderPass.add(makeUnique<CFoldElement>(F));
+        Render::IHyprRenderer::addPassElement(ctx, makeUnique<CFoldElement>(F));
     else if (!F->ending) {
         F->ending = true;
         F->endLater = g_pEventLoopManager->doLaterLock([id = MON->m_id, w = WP<SFold>(F)] {
@@ -768,13 +779,13 @@ static void onStage(eRenderStage stage) {
         });
     }
     if (std::exchange(F->pointerHeld, false) && g_pHyprRenderer->shouldRenderCursor())
-        Pointer::mgr()->renderSoftwareCursorsFor(MON, Time::steadyNow(), g_pHyprRenderer->m_renderData.damage);
+        Pointer::mgr()->renderSoftwareCursorsFor(ctx, MON, Time::steadyNow(), ctx.m_data.damage);
     g_pHyprRenderer->damageMonitor(MON); // keep frames coming
 }
 
 // -------------------------------------------------------------- hyprctl ----
-static std::string onCommand(eHyprCtlOutputFormat, std::string request) {
-    std::istringstream in(request);
+static std::string onCommand(const IPC::Socket1::SRequest& request) {
+    std::istringstream in(request.command);
     std::string        word, verb, arg;
     in >> word >> verb >> arg;
 
@@ -902,7 +913,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
     auto& E = Event::bus()->m_events;
     g_listeners.emplace_back(E.workspace.active.listen([](PHLWORKSPACE ws) { onWorkspace(ws); }));
-    g_listeners.emplace_back(E.render.stage.listen([](eRenderStage s) { onStage(s); }));
+    g_listeners.emplace_back(E.render.stage.listen(onStage));
     g_listeners.emplace_back(E.input.keyboard.key.listen([](IKeyboard::SKeyEvent e, Event::SCallbackInfo&) { onKey(e); }));
     // silent changes (monitor moves, startup) never fire `active`: remember what is really on screen
     g_listeners.emplace_back(E.render.preChecks.listen([](PHLMONITOR m) {
@@ -931,7 +942,11 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     for (const auto& m : State::monitorState()->monitors())
         warmUp(m);
 
-    g_cmd = HyprlandAPI::registerHyprCtlCommand(PHANDLE, SHyprCtlCommand{.name = "duo", .exact = false, .fn = onCommand});
+    g_cmd = HyprlandAPI::registerHyprCtlCommand(PHANDLE, IPC::Socket1::SCommand{
+        .name = "duo",
+        .match = IPC::Socket1::COMMAND_MATCH_PREFIX,
+        .handler = onCommand,
+    });
     return {"duo", "Workspace changes fold like a foldable phone", "VerticalShell", DUO_VERSION};
 }
 
@@ -941,7 +956,7 @@ APICALL EXPORT void PLUGIN_EXIT() {
     if (g_cmd)
         HyprlandAPI::unregisterHyprCtlCommand(PHANDLE, g_cmd);
     g_cmd.reset();
-    g_pHyprRenderer->m_renderPass.removeAllOfType("CDuoFoldElement");
+    g_pHyprRenderer->context().m_pass.removeAllOfType("CDuoFoldElement");
     if (g_pHyprOpenGL)
         g_pHyprOpenGL->makeEGLCurrent();
     for (const auto& [id, f] : g_folds) {

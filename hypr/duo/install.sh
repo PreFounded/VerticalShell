@@ -4,7 +4,7 @@
 #   ./install.sh [--dry-run] [--uninstall]
 set -euo pipefail
 
-TESTED="0.56.2"
+TESTED="0.57.2"
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 DEST="$HOME/.local/share/verticalshell/duo"
 SO="$DEST/duo.so"
@@ -61,7 +61,7 @@ fi
 
 have="$(pkg-config --modversion hyprland)"
 if [ "$have" != "$TESTED" ]; then
-    echo "Note: your Hyprland headers are $have. The fold was built and tested only against $TESTED."
+    echo "Note: your Hyprland headers are $have. The fold was ported and compile-tested against $TESTED."
     echo "      It may not compile, or may behave differently. Nothing else in VerticalShell depends on it."
 fi
 
@@ -80,8 +80,8 @@ cat <<EOT
 Installed: $SO
 
 To load it at login:
-  hyprland.conf:  exec-once = ~/.local/bin/verticalshell-duo-load
-  hyprland.lua:   hl.on("hyprland.start", function() hl.exec_cmd("~/.local/bin/verticalshell-duo-load") end)
+  hyprland.lua:   hl.on("hyprland.start", function() hl.exec_cmd("$LOADER") end)
+  (<=0.56 .conf only, removed in 0.57: exec-once = $LOADER)
 To try it now:    ~/.local/bin/verticalshell-duo-load     (off again: hyprctl duo off)
 After a rebuild, log out and in: a loaded plugin keeps running its old code.
 EOT

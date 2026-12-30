@@ -114,7 +114,7 @@ With `monitors.board: ""`, `Board.qml` appears exclusively on screens where `hei
 
 ---
 
-## 3. Hyprland Configuration (Hyprland 0.56+ `hyprland.lua` & legacy `hyprland.conf`)
+## 3. Hyprland Configuration (Hyprland 0.56+/0.57+ `hyprland.lua`)
 
 > **Keybind safety note (Hyprland 0.56+ defaults):** Stock Hyprland binds `SUPER + M` to **`exit`** (logs out the session!) and `SUPER + J` to `togglesplit`. Always use a non-colliding key like `SUPER + SHIFT + M` for the desktop menu, and explicitly `unbind` `SUPER + J` before binding it to VerticalShell.
 
@@ -150,7 +150,7 @@ hl.bind("Print", hl.dsp.global("verticalshell:shotScreen"))
 hl.bind("SUPER + SHIFT + M", hl.dsp.exec_cmd("qs -c verticalshell ipc call desktop menu"))
 ```
 
-### Option B (Legacy, Hyprland `<0.55`): `~/.config/hypr/hyprland.conf`
+### Option B (Legacy, Hyprland `<=0.56`, removed in 0.57): `~/.config/hypr/hyprland.conf`
 ```ini
 # Export Wayland/Hyprland env to systemd --user before starting VerticalShell
 exec-once = dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE
@@ -224,7 +224,7 @@ hl.bind("SUPER + SHIFT + Backslash", hl.dsp.global("verticalshell:shelfBack"))
 hl.bind("Super_L", hl.dsp.global("verticalshell:super"), { transparent = true, ignore_mods = true })
 ```
 
-### Keybinds (Legacy `<0.55` `hyprland.conf`)
+### Keybinds (Legacy `<=0.56` `hyprland.conf`, removed in 0.57)
 ```ini
 # The music's own volume (the system volume stays where it is), Ctrl + mute = play / pause
 bindel = CTRL, XF86AudioRaiseVolume, exec, qs -c verticalshell ipc call music volume up
@@ -250,7 +250,7 @@ bindit = , Super_L, global, verticalshell:super
 
 ## 5. Workspace Fold (Hyprland plugin, `hypr/duo/`)
 
-A workspace change folds the screen like a foldable phone, with the page curving at the middle like bent glass. It is a native Hyprland plugin, separate from the bar, and off until you build and load it. It was built and tested against Hyprland 0.56.2 and is compiled on your machine.
+A workspace change folds the screen like a foldable phone, with the page curving at the middle like bent glass. It is a native Hyprland plugin, separate from the bar, and off until you build and load it. It targets Hyprland 0.57.2 (rebuilt from source against your installed Hyprland headers).
 
 ```bash
 ./scripts/install.sh --duo                # build and install
@@ -260,7 +260,7 @@ At login, `hyprland.lua` (Hyprland 0.56+):
 ```lua
 hl.on("hyprland.start", function() hl.exec_cmd("~/.local/bin/verticalshell-duo-load") end)
 ```
-or legacy `hyprland.conf` (`<0.55`):
+or legacy `hyprland.conf` (`<=0.56`, removed in 0.57):
 ```ini
 exec-once = ~/.local/bin/verticalshell-duo-load
 ```

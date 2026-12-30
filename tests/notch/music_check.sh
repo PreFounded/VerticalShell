@@ -8,9 +8,9 @@ here=$(cd "$(dirname "$0")" && pwd); box=$here/sandbox.sh
 W=${SIZE:-1360x768}; n=${1:-mcheck} port=${2:-18611}; fails=0
 binds=$(mktemp)
 cat > "$binds" <<'B'
-bindit = , Super_L, global, verticalshell:super
-bind = SUPER, backslash, global, verticalshell:shelf
-bind = SUPER SHIFT, backslash, global, verticalshell:shelfBack
+hl.bind("Super_L", hl.dsp.global("verticalshell:super"), { transparent = true, ignore_mods = true })
+hl.bind("SUPER + Backslash", hl.dsp.global("verticalshell:shelf"))
+hl.bind("SUPER + SHIFT + Backslash", hl.dsp.global("verticalshell:shelfBack"))
 B
 trap '"$box" down "$n"; rm -f "$binds"' EXIT
 BINDS=$binds "$here/music.sh" "$n" "$port" | grep -q '"ready":true' || { echo "FAIL the player has no songs"; exit 1; }
@@ -45,9 +45,9 @@ sleep 0.5; kbd down super tap backslash up super wait 0.5 tap s wait 0.05 tap t 
 kbd tap enter; want "and Enter plays the song found" "Static Garden" music title
 term=$(command -v alacritty || command -v kitty || command -v foot)
 if [ -n "$term" ]; then
-    "$box" run "$n" "$term" -e sleep 60 >/dev/null 2>&1 & sleep 1.5; "$box" hc "$n" dispatch fullscreen >/dev/null; sleep 0.6
+    "$box" run "$n" "$term" -e sleep 60 >/dev/null 2>&1 & sleep 1.5; "$box" hc "$n" dispatch 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" })' >/dev/null; sleep 0.6
     kbd down super tap backslash up super; want "it opens over a fullscreen window" True shelf open; sleep 0.7; snap shelf-fullscreen
-    kbd tap esc; "$box" hc "$n" dispatch killactive >/dev/null; sleep 0.5
+    kbd tap esc; "$box" hc "$n" dispatch 'hl.dsp.window.close()' >/dev/null; sleep 0.5
 fi
 ipc right toggle >/dev/null; sleep 0.8; snap card; "$box" run "$n" python3 "$here/ptr.py" "$W" move $((${W%x*} - 344)) $((${W#*x} - 328)) click >/dev/null 2>&1; sleep 1; snap card-library; ipc right toggle >/dev/null
 ipc keys toggle >/dev/null; sleep 0.8; snap keys; ipc keys toggle >/dev/null; sleep 0.4

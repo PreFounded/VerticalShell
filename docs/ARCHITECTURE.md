@@ -40,7 +40,7 @@ VerticalShell uses `Quickshell.Wayland` (`WlrLayershell`) to place each componen
 ```
 
 ### Namespace Convention
-Every `PanelWindow` sets `WlrLayershell.namespace` with the prefix `quickshell:verticalshell-*` (for example `quickshell:verticalshell-frame`, `quickshell:verticalshell-desktop`, `quickshell:verticalshell-right`, `quickshell:verticalshell-board`). This allows targeted Hyprland `layerrule` configuration and quick inspection via `hyprctl layers`.
+Every `PanelWindow` sets `WlrLayershell.namespace` with the prefix `quickshell:verticalshell-*` (for example `quickshell:verticalshell-frame`, `quickshell:verticalshell-desktop`, `quickshell:verticalshell-right`, `quickshell:verticalshell-board`). This allows targeted Hyprland `hl.layer_rule` configuration and quick inspection via `hyprctl layers`.
 
 ---
 

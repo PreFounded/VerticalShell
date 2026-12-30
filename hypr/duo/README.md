@@ -2,7 +2,7 @@
 
 On a workspace change the screen folds like a foldable phone: the half on the side you are going to lifts as a page, turns over the middle and lands. The page curves at the middle like bent frosted glass. The other half stays put. This is an optional native Hyprland plugin. It is not part of the Quickshell bar, needs no change in `config.json`, and is off until you build and load it.
 
-Built and tested only against **Hyprland 0.56.2**. It is compiled on your machine against your headers and uses internals of Hyprland, so another version may not compile or may draw wrongly. It refuses to load if it was built for a different Hyprland than the one running.
+Ported and compile-tested against **Hyprland 0.57.2**. It is compiled on your machine against your headers and uses internals of Hyprland, so another version may not compile or may draw wrongly. It refuses to load if it was built for a different Hyprland than the one running.
 
 ## Install
 
@@ -24,14 +24,11 @@ Needs `base-devel` (g++, make, pkg-config) and the `hyprland` headers. `scripts/
 
 ## Load at login
 
-`~/.config/hypr/hyprland.conf`:
-```ini
-exec-once = ~/.local/bin/verticalshell-duo-load
-```
-`~/.config/hypr/hyprland.lua`:
+`~/.config/hypr/hyprland.lua` (Hyprland 0.56+/0.57+):
 ```lua
 hl.on("hyprland.start", function() hl.exec_cmd("~/.local/bin/verticalshell-duo-load") end)
 ```
+On legacy Hyprland `<= 0.56` `.conf` configs (removed in 0.57): `exec-once = ~/.local/bin/verticalshell-duo-load`.
 If your config has `ecosystem:enforce_permissions` on, you also have to allow the plugin (not tested).
 
 ## Use

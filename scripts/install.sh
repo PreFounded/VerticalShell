@@ -146,25 +146,27 @@ printf "\n"
 # 7. Print Hyprland and shell setup snippets
 cat <<EOF
 
-${BOLD}Next Steps — Hyprland (~/.config/hypr/hyprland.conf):${RESET}
-${DIM}# Export Wayland/Hyprland env to systemd --user, restore wallpaper, start VerticalShell${RESET}
-exec-once = dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE
-exec-once = $QS_LINK/scripts/set-wallpaper --restore
-exec-once = ~/.local/bin/verticalshell-start
+${BOLD}Next Steps — Hyprland (~/.config/hypr/hyprland.lua, Hyprland 0.56+/0.57+):${RESET}
+${DIM}-- Export Wayland/Hyprland env to systemd --user, restore wallpaper, start VerticalShell${RESET}
+hl.on("hyprland.start", function()
+    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE")
+    hl.exec_cmd("$QS_LINK/scripts/set-wallpaper --restore")
+    hl.exec_cmd("~/.local/bin/verticalshell-start")
+end)
 
-${DIM}# Recommended keybinds (non-colliding with Hyprland 0.56 defaults)${RESET}
-${DIM}# Note: Hyprland binds SUPER+J to togglesplit and SUPER+M to exit by default.${RESET}
-unbind = SUPER, J
-bind = SUPER, J, global, verticalshell:pin
-bind = SUPER SHIFT, D, exec, qs -c verticalshell ipc call bar dnd
-bind = SUPER, N, exec, qs -c verticalshell ipc call right toggle
-bind = SUPER SHIFT, N, exec, qs -c verticalshell ipc call inbox toggle
-bind = SUPER SHIFT, M, exec, qs -c verticalshell ipc call desktop menu
-bind = SUPER ALT, B, exec, qs -c verticalshell ipc call notebook toggle
-unbind = SUPER SHIFT, S
-bind = SUPER SHIFT, S, exec, qs -c verticalshell ipc call capture shot
-bind = SUPER SHIFT, R, exec, qs -c verticalshell ipc call capture record
-${DIM}# Using Hyprland 0.56 hyprland.lua instead of hyprland.conf? See docs/CUSTOMIZATION.md.${RESET}
+${DIM}-- Recommended keybinds (non-colliding with Hyprland 0.56+/0.57+ defaults)${RESET}
+${DIM}-- Note: Hyprland binds SUPER+J to togglesplit and SUPER+M to exit by default.${RESET}
+hl.unbind("SUPER + J")
+hl.bind("SUPER + J", hl.dsp.global("verticalshell:pin"))
+hl.bind("SUPER + SHIFT + D", hl.dsp.exec_cmd("qs -c verticalshell ipc call bar dnd"))
+hl.bind("SUPER + N", hl.dsp.exec_cmd("qs -c verticalshell ipc call right toggle"))
+hl.bind("SUPER + SHIFT + N", hl.dsp.exec_cmd("qs -c verticalshell ipc call inbox toggle"))
+hl.bind("SUPER + SHIFT + M", hl.dsp.exec_cmd("qs -c verticalshell ipc call desktop menu"))
+hl.bind("SUPER + ALT + B", hl.dsp.exec_cmd("qs -c verticalshell ipc call notebook toggle"))
+hl.unbind("SUPER + SHIFT + S")
+hl.bind("SUPER + SHIFT + S", hl.dsp.exec_cmd("qs -c verticalshell ipc call capture shot"))
+hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("qs -c verticalshell ipc call capture record"))
+${DIM}-- More binds (wsdial, music shelf, Duo plugin): see docs/CUSTOMIZATION.md.${RESET}
 
 ${BOLD}Bash / Zsh (~/.bashrc or ~/.zshrc):${RESET}
   export PATH="\$HOME/.local/bin:\$PATH"

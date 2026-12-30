@@ -11,7 +11,7 @@
 #   sandbox.sh down NAME
 # Env: RENDER=software|hardware (tests default to software so they stay off the GPU)
 #      SCALE_TIME=0.2 slow-motion springs, SIZE=1920x1080 to override the 768p default window, MSCALE=2
-#      CONFIG=file.json starts with that config, BINDS=file adds Hyprland .conf lines (keybinds)
+#      CONFIG=file.json starts with that config, BINDS=file adds Hyprland .lua lines (keybinds)
 #      WALL=2 shows Hyprland's stock wallpaper instead of flat BG, SNAPSHOT=1 runs a copy of the tree
 set -u
 here=$(cd "$(dirname "$0")/../.." && pwd)
@@ -43,24 +43,30 @@ up)
     ln -s "$src" "$R/home/.config/quickshell/verticalshell"
     ln -s "$HOME/.local/share/fonts" "$R/home/.local/share/fonts"
     cp "${CONFIG:-$here/tests/notch/config.json}" "$R/home/.config/verticalshell/config.json"
-    cat > "$R/hypr.conf" <<C
-monitor = , ${SIZE}@60, 0x0, ${MSCALE:-1}
-misc { disable_hyprland_logo = true
- disable_splash_rendering = true
- force_default_wallpaper = ${WALL:-0}
- background_color = rgb(${BG:-5b6b7c}) }
-animations { enabled = false }
-ecosystem { no_update_news = true
- no_donation_nag = true }
+    cat > "$R/hypr.lua" <<C
+hl.monitor({ output = "", mode = "${SIZE}@60", position = "0x0", scale = ${MSCALE:-1} })
+hl.config({
+    misc = {
+        disable_hyprland_logo = true,
+        disable_splash_rendering = true,
+        force_default_wallpaper = ${WALL:-0},
+        background_color = "rgb(${BG:-5b6b7c})",
+    },
+    animations = { enabled = false },
+    ecosystem = {
+        no_update_news = true,
+        no_donation_nag = true,
+    },
+})
 C
-    [ -n "${BINDS:-}" ] && cat "$BINDS" >> "$R/hypr.conf"
+    [ -n "${BINDS:-}" ] && cat "$BINDS" >> "$R/hypr.lua"
     ( envs
       unset DBUS_SESSION_BUS_ADDRESS
       setsid dbus-daemon --session --print-address=1 --nofork > "$R/bus" 2> "$R/dbus.log" & echo $! > "$R/dbus.pid"
       for _ in $(seq 50); do [ -s "$R/bus" ] && break; sleep 0.05; done
       export DBUS_SESSION_BUS_ADDRESS=$(head -1 "$R/bus") WAYLAND_DISPLAY=$parent
       export HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_RT=1
-      setsid Hyprland -c "$R/hypr.conf" > "$R/hypr.log" 2>&1 & echo $! > "$R/hypr.pid" )
+      setsid Hyprland -c "$R/hypr.lua" > "$R/hypr.log" 2>&1 & echo $! > "$R/hypr.pid" )
     for _ in $(seq 100); do ls "$R"/hypr/*/.socket.sock "$R"/wayland-? >/dev/null 2>&1 && break; sleep 0.1; done
     sig=$(basename "$(ls -d "$R"/hypr/*/ 2>/dev/null | head -1)"); wl=$(basename "$(ls "$R"/wayland-? 2>/dev/null | head -1)")
     [ -n "$sig" ] && [ -n "$wl" ] || { echo "no compositor"; tail -20 "$R/hypr.log"; exit 1; }

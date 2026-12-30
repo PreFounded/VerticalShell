@@ -72,7 +72,7 @@ A missing glyph appears as a raw icon name (such as `music_off`) instead of an i
 | `Theme.qml` | Keep your overrides (or move them into `~/.config/verticalshell/config.json` under `theme`) and keep new theme properties. |
 | `Config.qml`, `config.example.json` | Keep both sides when new modules or config blocks are added. |
 | `dash/MediaCard.qml`, `dash/ControlsPage.qml` | Preserve custom styling while keeping new functional bindings. |
-| `hypr/duo/` | Native C++ Hyprland plugin. If updated, rebuild with `./hypr/duo/install.sh` (tested against Hyprland 0.56.2). |
+| `hypr/duo/` | Native C++ Hyprland plugin. If updated, rebuild with `./hypr/duo/install.sh` (ported for Hyprland 0.57.2). |
 
 ---
 

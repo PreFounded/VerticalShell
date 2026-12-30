@@ -301,12 +301,12 @@ def hovering_a_pill_lifts_it():
     dark()
     demo("claude")
     w = shown("claude")["w"]
-    box("hc", NAME, "dispatch", "movecursor", str(W // 2), str(FRAME + 18))
-    box("hc", NAME, "dispatch", "movecursor", str(W // 2 + 1), str(FRAME + 19))
+    box("hc", NAME, "dispatch", f"hl.dsp.cursor.move({{ x = {W // 2}, y = {FRAME + 18} }})")
+    box("hc", NAME, "dispatch", f"hl.dsp.cursor.move({{ x = {W // 2 + 1}, y = {FRAME + 19} }})")
     try:
         wait(lambda s: s["w"] == w + 8 and s["settled"], 0.6, "lift")
     finally:
-        box("hc", NAME, "dispatch", "movecursor", str(W // 2), str(H - 120))
+        box("hc", NAME, "dispatch", f"hl.dsp.cursor.move({{ x = {W // 2}, y = {H - 120} }})")
     dark()
 
 
@@ -319,14 +319,14 @@ def fullscreen_stays_clear():
             if "class: kitty" in box("hc", NAME, "clients"):
                 break
             time.sleep(0.1)
-        box("hc", NAME, "dispatch", "fullscreen", "0")
+        box("hc", NAME, "dispatch", 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" })')
         time.sleep(1.0)
         demo("critical")
         time.sleep(0.8)
         s = state()
         assert s["mode"] == "tucked" and not s["lit"], s
     finally:
-        box("hc", NAME, "dispatch", "closewindow", "class:kitty")
+        box("hc", NAME, "dispatch", 'hl.dsp.window.close({ window = "class:kitty" })')
         k.wait(10)
     time.sleep(0.6)
     # it was still current when the fullscreen window left: fine, but it must end dark

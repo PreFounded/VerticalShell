@@ -89,11 +89,11 @@ cd ~/Projects/VerticalShell
 - Links `~/.config/quickshell/verticalshell` -> repo root
 - Links `~/.local/bin/verticalshell-start` -> `scripts/verticalshell-start`
 - Copies `config.example.json` -> `~/.config/verticalshell/config.json` (never overwrites an existing config)
-- Runs `scripts/check-deps.sh` and prints ready-to-paste Hyprland `exec-once` and keybind snippets
+- Runs `scripts/check-deps.sh` and prints ready-to-paste Hyprland Lua startup and keybind snippets
 
 ### 3. Add to Hyprland & Launch
 
-Add to `~/.config/hypr/hyprland.lua` (primary config for Hyprland 0.56+; see [`docs/CUSTOMIZATION.md`](docs/CUSTOMIZATION.md) for keybinds and legacy `<0.55` `hyprland.conf` syntax):
+Add to `~/.config/hypr/hyprland.lua` (Hyprland 0.56+/0.57+; legacy `.conf` support was removed in Hyprland 0.57 — see [`docs/CUSTOMIZATION.md`](docs/CUSTOMIZATION.md) for keybinds):
 ```lua
 hl.on("hyprland.start", function()
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE")

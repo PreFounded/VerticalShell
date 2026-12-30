@@ -156,7 +156,7 @@ for p in hyprland pixman-1 libdrm pangocairo libinput wayland-server xkbcommon g
     pkg-config --exists "$p" 2>/dev/null || duo_missing="$duo_missing $p"
 done
 if [ -z "$duo_missing" ]; then
-    printf "  ${GREEN}✓${RESET} %-22s ${DIM}Hyprland %s headers and libraries (tested with 0.56.2)${RESET}\n" "duo headers" "$(pkg-config --modversion hyprland)"
+    printf "  ${GREEN}✓${RESET} %-22s ${DIM}Hyprland %s headers and libraries (ported for 0.57.2)${RESET}\n" "duo headers" "$(pkg-config --modversion hyprland)"
 else
     printf "  ${YELLOW}○${RESET} %-22s ${YELLOW}optional${RESET}, missing:%s\n" "duo headers" "$duo_missing"
     opt_missing=$((opt_missing + 1))
@@ -170,7 +170,7 @@ printf "\n${BOLD}Environment:${RESET}\n"
 if command -v Hyprland >/dev/null 2>&1; then
     hver=$(Hyprland --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)
     if [ -n "$hver" ]; then
-        printf "  ${GREEN}✓${RESET} %-22s ${DIM}v%s (VerticalShell targets Hyprland >= 0.48)${RESET}\n" "Hyprland version" "$hver"
+        printf "  ${GREEN}✓${RESET} %-22s ${DIM}v%s (VerticalShell targets Hyprland >= 0.56)${RESET}\n" "Hyprland version" "$hver"
     fi
 fi
 if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || pgrep -x Hyprland >/dev/null 2>&1; then
