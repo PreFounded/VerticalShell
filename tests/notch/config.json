@@ -1,0 +1,6 @@
+{
+  "modules": { "frame": true, "desktop": false, "notifs": true, "rightPocket": true, "leftPocket": false,
+    "notebook": true, "capture": false, "board": false, "gate": false, "water": false, "eyes": false,
+    "lab": false, "lifeStats": false, "claudeUsage": false, "agyUsage": false },
+  "theme": { "font": "Inter" }
+}

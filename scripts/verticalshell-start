@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# (Re)start VerticalShell (~/.config/quickshell/verticalshell) as its own systemd user unit.
+systemctl --user stop quickshell-verticalshell.service 2>/dev/null
+if pgrep -f "^qs -c verticalshell([[:space:]]|$)" >/dev/null 2>&1; then
+    pkill -f "^qs -c verticalshell([[:space:]]|$)" 2>/dev/null
+    sleep 0.3
+fi
+
+CFG="${VERTICALSHELL_CONFIG:-$HOME/.config/verticalshell/config.json}"
+SW_RENDERER="$(python3 -c '
+import json, sys
+p = sys.argv[1]
+val = False
+try:
+    with open(p, "r", encoding="utf-8") as f:
+        d = json.load(f)
+    v = (d.get("performance") or {}).get("softwareRenderer", False)
+    if isinstance(v, bool):
+        val = v
+    elif isinstance(v, (int, float)):
+        val = v != 0
+    elif isinstance(v, str):
+        val = v.strip().lower() not in ("false", "0", "no", "")
+except Exception:
+    val = False
+print("1" if val else "0")
+' "$CFG" 2>/dev/null || echo 0)"
+
+ENV_ARGS=(
+    QT_QPA_PLATFORM=wayland
+    MALLOC_ARENA_MAX=2
+    MALLOC_TRIM_THRESHOLD_=131072
+    QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+)
+if [[ "$SW_RENDERER" == "1" ]]; then
+    ENV_ARGS+=(QT_QUICK_BACKEND=software)
+else
+    ENV_ARGS+=(MESA_GLTHREAD=false)
+fi
+
+# Ensure UTF-8 locale when LANG / LC_ALL is unset or C/POSIX (keeps LC_CTYPE clean)
+if [[ -z "${LANG:-}" || "${LANG:-}" == "C" || "${LANG:-}" == "POSIX" ]]; then
+    ENV_ARGS+=(LANG=C.UTF-8)
+fi
+if [[ "${LC_ALL:-}" == "C" || "${LC_ALL:-}" == "POSIX" ]]; then
+    ENV_ARGS+=(LC_ALL=C.UTF-8)
+fi
+
+systemd-run --user --unit=quickshell-verticalshell.service --collect \
+    --property=Restart=on-failure --property=RestartSec=2 \
+    --property=OOMScoreAdjust=200 \
+    env "${ENV_ARGS[@]}" qs -c verticalshell >/dev/null 2>&1

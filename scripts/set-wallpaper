@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Portable VerticalShell wallpaper setter (static images via hyprpaper/swaybg, video via mpvpaper).
+#   set-wallpaper <path>       apply wallpaper and save to ~/.cache/current-wallpaper
+#   set-wallpaper --restore    re-apply the last saved wallpaper
+set -euo pipefail
+
+STATE_FILE="$HOME/.cache/current-wallpaper"
+OUTPUT="${VERTICALSHELL_WALLPAPER_OUTPUT:-*}"
+
+if [ "${1:-}" = "--restore" ]; then
+    TARGET="$(cat "$STATE_FILE" 2>/dev/null || true)"
+else
+    TARGET="${1:-}"
+fi
+
+if [ -z "$TARGET" ] || [ ! -f "$TARGET" ]; then
+    exit 0
+fi
+
+mkdir -p "$(dirname "$STATE_FILE")"
+printf '%s\n' "$TARGET" > "$STATE_FILE"
+
+launch_bg() {
+    if command -v systemd-run >/dev/null 2>&1; then
+        systemd-run --user --collect --quiet --property=Restart=no -- "$@"
+    else
+        nohup "$@" >/dev/null 2>&1 &
+    fi
+}
+
+case "${TARGET,,}" in
+    *.mp4|*.webm|*.mkv|*.mov|*.gif)
+        if ! command -v mpvpaper >/dev/null 2>&1; then
+            echo "set-wallpaper: mpvpaper is required for animated wallpapers" >&2
+            exit 1
+        fi
+        pkill -x mpvpaper 2>/dev/null || true
+        pkill -x swaybg 2>/dev/null || true
+        sleep 0.1
+        launch_bg mpvpaper -o "audio=no loop=yes hwdec=auto scale=bilinear interpolation=no panscan=1.0 load-scripts=no" "$OUTPUT" "$TARGET"
+        ;;
+    *)
+        if command -v hyprctl >/dev/null 2>&1 && pgrep -x hyprpaper >/dev/null 2>&1; then
+            pkill -x mpvpaper 2>/dev/null || true
+            pkill -x swaybg 2>/dev/null || true
+            hyprctl hyprpaper preload "$TARGET" >/dev/null 2>&1 || true
+            hyprctl hyprpaper wallpaper ",$TARGET" >/dev/null 2>&1 || true
+        elif command -v swaybg >/dev/null 2>&1; then
+            pkill -x mpvpaper 2>/dev/null || true
+            pkill -x swaybg 2>/dev/null || true
+            sleep 0.1
+            launch_bg swaybg -i "$TARGET" -m fill
+        elif command -v hyprpaper >/dev/null 2>&1 && command -v hyprctl >/dev/null 2>&1; then
+            pkill -x mpvpaper 2>/dev/null || true
+            launch_bg hyprpaper
+            sleep 0.4
+            hyprctl hyprpaper preload "$TARGET" >/dev/null 2>&1 || true
+            hyprctl hyprpaper wallpaper ",$TARGET" >/dev/null 2>&1 || true
+        else
+            echo "set-wallpaper: install swaybg (or run hyprpaper) to set static wallpapers" >&2
+            exit 1
+        fi
+        ;;
+esac

@@ -1,0 +1,90 @@
+{
+  "_comment": "Copy this file to ~/.config/verticalshell/config.json and customize for your setup. Live-reloaded automatically.",
+  "modules": {
+    "_comment": "Core desktop shell modules default to true; personal/bespoke integrations default to false.",
+    "frame": true,
+    "desktop": true,
+    "notifs": true,
+    "leftPocket": true,
+    "rightPocket": true,
+    "todos": true,
+    "wsdial": true,
+    "capture": true,
+    "notebook": true,
+    "_comment_board": "Optional portrait-monitor dashboard (day/Board.qml); disabled by default for single-screen and dual-landscape setups.",
+    "board": false,
+    "gate": false,
+    "water": false,
+    "eyes": false,
+    "lab": false,
+    "lifeStats": false,
+    "claudeUsage": false,
+    "agyUsage": false,
+    "music": false
+  },
+  "performance": {
+    "_comment": "Defaults enable GPU shaders, Tide visualizer, and shadows. Set both softwareRenderer and lowPower to true for low-RAM / older integrated GPUs (~60 MiB PSS / 0 MiB GPU).",
+    "softwareRenderer": false,
+    "lowPower": false,
+    "desktopWhenOccupied": false,
+    "ddcutil": false
+  },
+  "theme": {
+    "_comment": "Optional overrides layered over Theme.qml defaults (compact defaults for 768p-1080p). Omit or leave empty/-1 to keep defaults.",
+    "font": "Inter",
+    "fontMono": "JetBrains Mono",
+    "accent": "#FF9EAA",
+    "frame": 8,
+    "frameRadius": 14,
+    "barHeight": 36,
+    "rounding": 20,
+    "reducedMotion": false,
+    "dayStart": "06:00",
+    "dayEnd": "22:00"
+  },
+  "notch": {
+    "_comment": "glow: strength of the light on the notch edge (0 = off). states: brief focus/charger/output/mic/lab pills. media: new track pill.",
+    "glow": 1,
+    "states": true,
+    "media": true
+  },
+  "music": {
+    "_comment": "Music from your own Navidrome (Subsonic API) server; only with modules.music. url without /rest, for example https://music.example.com. Then: scripts/install.sh --music and scripts/music/musicd.py --login.",
+    "_comment_login": "loginFile holds a salted token (mode 600), written by musicd.py --login. loginCommand prints {\"username\",\"password\"} or {\"u\",\"s\",\"t\"} instead, for a password manager. Never put a password in this file.",
+    "url": "",
+    "loginFile": "~/.config/verticalshell/music-login.json",
+    "loginCommand": "",
+    "cacheMB": 2048
+  },
+  "location": {
+    "_comment": "Used for automatic sunset/sunrise night light scheduling. Set to null for manual-only night light.",
+    "lat": null,
+    "lng": null
+  },
+  "monitors": {
+    "_comment": "Leave empty for automatic detection. For dual-landscape setups (e.g. external TV HDMI-A-1 + laptop eDP-1), set primary to your main output name.",
+    "primary": "",
+    "board": ""
+  },
+  "homelab": {
+    "_comment": "Optional homelab status/wake integration (only active when modules.lab is true and healthUrl is set).",
+    "name": "homelab",
+    "healthUrl": "",
+    "wakeUrl": "",
+    "wolMac": "",
+    "sshHost": "",
+    "lifeApiHost": ""
+  },
+  "wallpaper": {
+    "_comment": "WallPalette reads wallpaper.path -> ~/.cache/current-wallpaper -> optional fallback. dir is scanned by DesktopMenu.",
+    "path": "",
+    "dir": "~/Pictures/Wallpapers"
+  },
+  "commands": {
+    "_comment": "External command overrides. Change terminal to yours (e.g. kitty, foot, alacritty, ghostty). Leave setWallpaper empty to use the bundled scripts/set-wallpaper helper.",
+    "terminal": "kitty",
+    "setWallpaper": "",
+    "atlasToggle": "",
+    "haven": ""
+  }
+}

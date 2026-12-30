@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg imagemagick mpv playerctl dbus python3-gi gir1.2-glib-2.0
+          if ! command -v magick >/dev/null 2>&1; then
+            sudo ln -sf "$(command -v convert)" /usr/local/bin/magick
+          fi
+
+      - name: Check shell script syntax
+        run: |
+          while IFS= read -r -d '' script; do
+            bash -n "$script"
+          done < <(find . -type f -name '*.sh' -not -path './.git/*' -print0)
+          bash -n scripts/verticalshell-start
+
+      - name: Byte-compile Python scripts
+        run: |
+          find . -type f -name '*.py' -not -path '*/__pycache__/*' -not -path './.git/*' -print0 \
+            | xargs -0 python3 -m py_compile
+
+      - name: Validate JSON files
+        run: |
+          for f in config.example.json tests/notch/*.json; do
+            python3 -m json.tool "$f" > /dev/null
+          done
+
+      - name: Run unit tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          mkdir -p "$RUNNER_TEMP/test-home"
+          HOME="$RUNNER_TEMP/test-home" PYTHONPATH=scripts/day python3 -m unittest discover -s scripts/day/tests
+          HOME="$RUNNER_TEMP/test-home" python3 -m unittest discover -s scripts/music/tests
+
+      - name: Check for legacy strings
+        run: |
+          PATTERN='[b]angshell|[b]igbang|[f]adil|[v]er''ticallab|[a]sus''_tuf'
+          if git grep -nIiE "$PATTERN" -- . ':(exclude).github/workflows/ci.yml'; then
+            echo "Legacy strings found in tracked files."
+            exit 1
+          fi

@@ -1,0 +1,6 @@
+{
+  "modules": { "frame": true, "desktop": true, "notifs": true, "rightPocket": true, "leftPocket": true,
+    "notebook": true, "capture": true, "board": false, "gate": false, "water": false, "eyes": false,
+    "lab": false, "lifeStats": true, "claudeUsage": true, "agyUsage": false },
+  "performance": { "desktopWhenOccupied": true, "ddcutil": false }
+}

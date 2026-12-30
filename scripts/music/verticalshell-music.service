@@ -1,0 +1,21 @@
+# Installed by scripts/install.sh --music. The bar starts it when modules.music is on; there is no
+# need to enable it. After an update that touches scripts/music/musicd.py it MUST be restarted:
+#   systemctl --user restart verticalshell-music.service
+[Unit]
+Description=VerticalShell music player (Navidrome through mpv)
+Documentation=file:%h/.config/quickshell/verticalshell/scripts/music/musicd.py
+After=pipewire.service dbus.service
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.config/quickshell/verticalshell/scripts/music/musicd.py
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=on-failure
+RestartSec=3s
+RestartPreventExitStatus=78
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

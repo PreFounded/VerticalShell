@@ -1,0 +1,8 @@
+*.pyc
+__pycache__/
+*.bak*
+*.swp
+
+# Duo fold build output
+hypr/duo/duo.so
+hypr/duo/duo.so.tmp
