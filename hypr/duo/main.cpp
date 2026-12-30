@@ -47,6 +47,7 @@
 #define private   public
 #define protected public
 #include <hyprland/src/render/Renderer.hpp>
+#include <hyprland/src/managers/input/trackpad/TrackpadGestures.hpp>
 #undef private
 #undef protected
 
@@ -56,6 +57,7 @@
 #include <hyprland/src/config/ConfigValue.hpp>
 #include <hyprland/src/workspace/HLWorkspace.hpp>
 #include <hyprland/src/workspace/query/Query.hpp>
+#include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
@@ -63,12 +65,14 @@
 #include <hyprland/src/managers/SessionLockManager.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
 #include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
+#include <hyprland/src/managers/input/trackpad/gestures/WorkspaceSwipeGesture.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/render/Framebuffer.hpp>
 #include <hyprland/src/render/OpenGL.hpp>
 #include <hyprland/src/render/Shader.hpp>
 #include <hyprland/src/render/gl/GLFramebuffer.hpp>
 #include <hyprland/src/render/pass/PassElement.hpp>
+#include <hyprland/src/render/pass/PreBlurElement.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
 #include <hyprland/src/state/WorkspaceState.hpp>
 
@@ -99,6 +103,7 @@ struct SFold {
     Clock::time_point keyAt;    // when it went down
     double            slow = 1; // eases between 1 and the hold factor
     bool              pointerHeld = false, pointerHidden = false;
+    bool              swiping = false; // driven 1:1 by trackpad gesture; spring stays paused
 };
 
 // Hold the workspace key and the page turns in slow motion; let go and it picks up again.
@@ -139,6 +144,8 @@ static std::map<MONITORID, PHLWORKSPACEREF> g_shown; // what each monitor showed
 static duo::STuning                         g_tuning;
 static bool                                 g_enabled  = true;
 static bool                                 g_broken   = false; // shader failed: stay out of the way
+static bool                                 g_inShoot  = false; // recursion guard for shoot()
+static bool                                 g_suppressWsHook = false; // set while gesture commit changes ws
 static double                               g_radius   = 14;    // Theme.frameRadius; verticalshell-duo-load passes the configured one
 static size_t                               g_pages    = 2;     // page turns in the air at once
 static double                               g_scrub    = -1;
@@ -165,10 +172,15 @@ static GLuint fbId(const SP<IFramebuffer>& fb) {
 }
 
 static void mipmaps(const SP<IFramebuffer>& fb) {
-    glBindTexture(GL_TEXTURE_2D, fb->getTexture()->m_texID);
+    const auto TEX = fb ? fb->getTexture() : nullptr;
+    if (!TEX || !TEX->m_texID)
+        return;
+    glBindTexture(GL_TEXTURE_2D, TEX->m_texID);
     glGenerateMipmap(GL_TEXTURE_2D);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    TEX->setTexParameter(GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    TEX->setTexParameter(GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    TEX->setTexParameter(GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    TEX->setTexParameter(GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
@@ -242,22 +254,26 @@ static SP<IFramebuffer> shoot(PHLMONITOR mon, PHLWORKSPACE ws, PHLWORKSPACE inco
         return nullptr;
     FB->setImageDescription(mon->workBufferImageDescription());
 
-    // for this one render the old workspace is the visible one
-    const bool INVIS = incoming && incoming->visible(), WASVIS = ws && ws->visible(), WASFORCED = ws && ws->m_forceRendering;
+    // for this one render the target workspace is the visible one, un-offset
+    const bool     INVIS = incoming && incoming->visible(), WASVIS = ws && ws->visible(), WASFORCED = ws && ws->m_forceRendering;
+    const Vector2D WSOFF = ws ? ws->m_renderOffset->value() : Vector2D{0, 0};
+    const float    WSALP = ws ? ws->m_alpha->value() : 1.F;
     if (incoming)
         incoming->setVisible(false);
     if (ws) {
         ws->setVisible(true);
         ws->m_forceRendering = true;
+        ws->m_renderOffset->setValueAndWarp(Vector2D{0, 0});
+        ws->m_alpha->setValueAndWarp(1.F);
     }
 
     const auto NOW = Time::steadyNow();
     CRegion    all{0, 0, mon->m_transformedSize.x, mon->m_transformedSize.y};
-    const bool OK = R->beginFullFakeRender(mon, all, FB);
+    // Avoid beginFullFakeRender's simple=true and keep m_renderingSnapshot clear so Hyprland runs pre-blur & window blur.
+    const bool WAS_SHOOT = std::exchange(g_inShoot, true);
+    const bool OK        = R->beginRender(mon, all, Render::RENDER_MODE_FULL_FAKE, {}, FB, false);
     if (OK) {
         auto& ctx = R->context();
-        const bool wasSnapshot = ctx.m_renderingSnapshot;
-        ctx.m_renderingSnapshot = true;
         R->draw(ctx, CClearPassElement::SClearData{CHyprColor(0, 0, 0, 1)});
         R->startRenderPass(ctx);
 
@@ -270,6 +286,7 @@ static SP<IFramebuffer> shoot(PHLMONITOR mon, PHLWORKSPACE ws, PHLWORKSPACE inco
         R->renderBackground(ctx, mon);
         LAYERS(0);
         LAYERS(1);
+        Render::IHyprRenderer::addPassElement(ctx, makeUnique<CPreBlurElement>());
 
         const auto WINDOWS = [&](PHLWORKSPACE w) {
             if (Fullscreen::controller()->hasFullscreen(w))
@@ -289,14 +306,16 @@ static SP<IFramebuffer> shoot(PHLMONITOR mon, PHLWORKSPACE ws, PHLWORKSPACE inco
         LAYERS(3);
 
         R->endRender();
-        ctx.m_renderingSnapshot = wasSnapshot;
     }
+    g_inShoot = WAS_SHOOT;
 
     if (incoming)
         incoming->setVisible(INVIS);
     if (ws) {
         ws->setVisible(WASVIS);
         ws->m_forceRendering = WASFORCED;
+        ws->m_renderOffset->setValueAndWarp(WSOFF);
+        ws->m_alpha->setValueAndWarp(WSALP);
     }
 
     if (!OK) // never show what an earlier turn left in the buffer
@@ -465,7 +484,7 @@ void CFoldElement::render(Render::CRenderContext& ctx) {
             liveOnBend = true;
     }
 
-    // ---- grab the live page: only the half that is on a leaf. The other half is on the screen already.
+    // ---- grab the live page. Blit the full frame so mipmaps never pull stale data from earlier turns.
     auto& LIVE = m_fold->live;
     if (liveOnLeft || liveOnRight || liveOnBend) {
         if (!LIVE || LIVE->m_size != MON->m_pixelSize) {
@@ -473,13 +492,9 @@ void CFoldElement::render(Render::CRenderContext& ctx) {
             if (!LIVE)
                 return;
         }
-        const double M = (liveOnBend ? BEND * HW : 0) + 64; // 64: what the small mips can reach
-        const auto   R = RECT(liveOnLeft ? -HW : -M, liveOnRight ? HW : M);
-        const int  X0 = std::max(0, sc<int>(std::floor(R[0]))), Y0 = std::max(0, sc<int>(std::floor(R[1])));
-        const int  X1 = std::min(FW, sc<int>(std::ceil(R[2]))), Y1 = std::min(FH, sc<int>(std::ceil(R[3])));
         glBindFramebuffer(GL_READ_FRAMEBUFFER, fbId(CUR));
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbId(LIVE));
-        glBlitFramebuffer(X0, Y0, X1, Y1, X0, Y0, X1, Y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glBlitFramebuffer(0, 0, FW, FH, 0, 0, FW, FH, GL_COLOR_BUFFER_BIT, GL_NEAREST);
         glActiveTexture(GL_TEXTURE0);
         mipmaps(LIVE);
     }
@@ -648,6 +663,8 @@ static void warmUpSoon() {
 }
 
 static void onWorkspace(PHLWORKSPACE ws) {
+    if (g_suppressWsHook)
+        return;
     if (!ws || (ws->type() == Workspace::eWorkspaceType::SPECIAL))
         return;
     const auto MON = ws->m_monitor.lock();
@@ -729,7 +746,7 @@ static void onStage(const Event::SRenderStageEvent& event) {
     if ((stage != RENDER_POST_WINDOWS && stage != RENDER_LAST_MOMENT) || !event.context || !event.monitor)
         return;
     auto& ctx = event.context->get();
-    if (ctx.m_renderingSnapshot || ctx.m_mode != Render::RENDER_MODE_NORMAL)
+    if (g_inShoot || ctx.m_renderingSnapshot || ctx.m_mode != Render::RENDER_MODE_NORMAL)
         return;
     const auto& MON = event.monitor;
 
@@ -761,6 +778,8 @@ static void onStage(const Event::SRenderStageEvent& event) {
     if (g_scrub >= 0) {
         for (auto& l : F->book.leaves)
             l = {g_scrub, 0};
+    } else if (F->swiping) {
+        going = true; // leaf position is driven 1:1 by CDuoSwipeGesture
     } else {
         const bool HELD = F->key && g_down.contains(F->key) && since(F->keyAt) > TAP && F->book.airborne();
         const double D  = std::min(DT, 0.05);
@@ -781,6 +800,354 @@ static void onStage(const Event::SRenderStageEvent& event) {
     if (std::exchange(F->pointerHeld, false) && g_pHyprRenderer->shouldRenderCursor())
         Pointer::mgr()->renderSoftwareCursorsFor(ctx, MON, Time::steadyNow(), ctx.m_data.damage);
     g_pHyprRenderer->damageMonitor(MON); // keep frames coming
+}
+
+// --------------------------------------------------------- trackpad swipe ----
+// Replaces Hyprland's native CWorkspaceSwipeGesture while Duo is on so the fold follows the
+// user's fingers 1:1 instead of running a horizontal slide until release.
+static PHLWORKSPACE resolveNeighbor(PHLMONITOR mon, PHLWORKSPACE cur, bool forward, Workspace::WorkspaceIDContainer& outNewId) {
+    outNewId = 0;
+    if (!mon || !cur || cur->type() == Workspace::eWorkspaceType::SPECIAL)
+        return nullptr;
+    const auto CURID = cur->numberedID();
+    if (!CURID)
+        return nullptr;
+    const auto ID = *CURID;
+    static auto PCREATE = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_create_new");
+    static auto PUSER   = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_use_r");
+
+    // First look for the closest existing numbered workspace on this monitor in the swipe direction.
+    PHLWORKSPACE                        best   = nullptr;
+    Workspace::WorkspaceIDContainer     bestId = 0;
+    for (const auto& wp : State::workspaceState()->workspaces()) {
+        const auto w = wp.lock();
+        if (!w || w == cur || w->type() == Workspace::eWorkspaceType::SPECIAL)
+            continue;
+        if (w->m_monitor.lock() != mon)
+            continue;
+        const auto WID = w->numberedID();
+        if (!WID)
+            continue;
+        if (forward ? (*WID > ID && (!best || *WID < bestId)) : (*WID < ID && (!best || *WID > bestId))) {
+            best   = w;
+            bestId = *WID;
+        }
+    }
+
+    if (*PUSER) {
+        const auto WANTED = forward ? ID + 1 : (ID > 1 ? ID - 1 : 0);
+        if (WANTED >= 1) {
+            if (best && bestId == WANTED)
+                return best;
+            for (const auto& wp : State::workspaceState()->workspaces()) {
+                const auto w = wp.lock();
+                if (w && w->type() != Workspace::eWorkspaceType::SPECIAL && w->numberedID() == WANTED && w->m_monitor.lock() == mon)
+                    return w;
+            }
+            // No workspace with that exact ID on this monitor: allow creating if empty slot or configured.
+            bool taken = false;
+            for (const auto& wp : State::workspaceState()->workspaces()) {
+                const auto w = wp.lock();
+                if (w && w->type() != Workspace::eWorkspaceType::SPECIAL && w->numberedID() == WANTED) {
+                    taken = true;
+                    break;
+                }
+            }
+            if (!taken && *PCREATE) {
+                outNewId = WANTED;
+                return nullptr;
+            }
+        }
+        return nullptr;
+    }
+
+    if (best)
+        return best;
+    if (forward && *PCREATE) {
+        // Pick the lowest unused positive ID above ID.
+        auto candidate = ID + 1;
+        while (true) {
+            bool taken = false;
+            for (const auto& wp : State::workspaceState()->workspaces()) {
+                const auto w = wp.lock();
+                if (w && w->type() != Workspace::eWorkspaceType::SPECIAL && w->numberedID() == candidate) {
+                    taken = true;
+                    break;
+                }
+            }
+            if (!taken)
+                break;
+            ++candidate;
+        }
+        outNewId = candidate;
+    }
+    return nullptr;
+}
+
+class CDuoSwipeGesture : public ITrackpadGesture {
+  public:
+    explicit CDuoSwipeGesture(UP<ITrackpadGesture> orig) : m_orig(std::move(orig)) {}
+
+    UP<ITrackpadGesture> takeOriginal() {
+        return std::move(m_orig);
+    }
+
+    bool isDirectionSensitive() override {
+        return m_orig ? m_orig->isDirectionSensitive() : true;
+    }
+
+    void begin(const STrackpadGestureBegin& e) override {
+        m_usingOrig = false;
+        m_active    = false;
+        m_total     = 0;
+        m_vel       = 0;
+        m_hasTarget = false;
+        m_newId     = 0;
+        m_mon.reset();
+        m_startWs.reset();
+        m_targetWs.reset();
+
+        if (!e.swipe || !g_enabled || g_broken || !animationsOn() || g_pSessionLockManager->isSessionLocked()) {
+            m_usingOrig = true;
+            if (m_orig)
+                m_orig->begin(e);
+            return;
+        }
+
+        const auto MON = Desktop::focusState()->monitor();
+        const auto WS  = MON ? MON->m_activeWorkspace : nullptr;
+        if (!MON || !WS || WS->type() == Workspace::eWorkspaceType::SPECIAL || MON->isMirror() || !MON->m_dpmsStatus) {
+            m_usingOrig = true;
+            if (m_orig)
+                m_orig->begin(e);
+            return;
+        }
+
+        m_mon     = MON;
+        m_startWs = WS;
+        m_active  = true;
+        m_lastAt  = Clock::now();
+        applyDelta(e.swipe->delta.x * e.scale);
+    }
+
+    void update(const STrackpadGestureUpdate& e) override {
+        if (m_usingOrig) {
+            if (m_orig)
+                m_orig->update(e);
+            return;
+        }
+        if (!m_active || !e.swipe)
+            return;
+        applyDelta(e.swipe->delta.x * e.scale);
+    }
+
+    void end(const STrackpadGestureEnd& e) override {
+        if (m_usingOrig) {
+            m_usingOrig = false;
+            if (m_orig)
+                m_orig->end(e);
+            return;
+        }
+        if (!m_active)
+            return;
+        m_active = false;
+
+        const auto MON = m_mon.lock();
+        const auto OLD = m_startWs.lock();
+        if (!MON || !OLD)
+            return;
+
+        const auto IT = g_folds.find(MON->m_id);
+        if (IT == g_folds.end())
+            return;
+        auto F = IT->second;
+        if (!F)
+            return;
+
+        const double DIST     = swipeDist();
+        const double PROG     = std::clamp(std::abs(m_total) / DIST, 0.0, 1.0);
+        static auto  PCANCEL  = CConfigValue<Config::FLOAT>("gestures:workspace_swipe_cancel_ratio");
+        const double RATIO    = std::clamp(sc<double>(*PCANCEL), 0.05, 0.95);
+        const bool   CANCEL   = e.swipe && e.swipe->cancelled;
+        const bool   COMMIT   = !CANCEL && m_hasTarget && (PROG >= RATIO || (PROG > 0.12 && m_vel > 0.8));
+
+        F->swiping = false;
+        F->last    = Clock::now();
+        F->ending  = false;
+        F->key     = 0;
+
+        if (!COMMIT || F->book.pages.size() < 2 || F->book.leaves.empty()) {
+            // Spring back to OLD with current finger velocity.
+            if (!F->book.leaves.empty())
+                F->book.leaves[0].v = m_forward ? -std::max(0.0, -m_vel) : std::max(0.0, -m_vel);
+            g_pHyprRenderer->damageMonitor(MON);
+            return;
+        }
+
+        PHLWORKSPACE TARGET = m_targetWs.lock();
+        if (!TARGET && m_newId >= 1)
+            TARGET = State::workspaceState()->createNumbered(Workspace::SWorkspaceNumberedID{m_newId}, MON);
+        if (!TARGET || TARGET == OLD) {
+            g_pHyprRenderer->damageMonitor(MON);
+            return;
+        }
+
+        // Snapshot OLD while it is still active and blurred, then swap live to TARGET without a second fold.
+        const auto OLD_SHOT = shoot(MON, OLD, TARGET);
+        const bool WAS_SUP  = std::exchange(g_suppressWsHook, true);
+        MON->changeWorkspace(TARGET);
+        g_suppressWsHook = WAS_SUP;
+
+        TARGET->m_renderOffset->setValueAndWarp(Vector2D{0, 0});
+        TARGET->m_alpha->setValueAndWarp(1.F);
+        OLD->m_renderOffset->setValueAndWarp(Vector2D{0, 0});
+        OLD->m_alpha->setValueAndWarp(1.F);
+        g_shown[MON->m_id] = TARGET;
+
+        if (!OLD_SHOT) {
+            endFold(MON->m_id);
+            return;
+        }
+
+        const size_t OLD_IDX = m_forward ? 0 : 1;
+        const size_t NEW_IDX = m_forward ? 1 : 0;
+        F->book.pages[OLD_IDX].ws   = Workspace::selector(*OLD);
+        F->book.pages[OLD_IDX].shot = OLD_SHOT;
+        F->book.pages[NEW_IDX].ws   = Workspace::selector(*TARGET);
+        F->book.pages[NEW_IDX].shot.reset();
+        F->book.live                = NEW_IDX;
+        F->book.leaves[0].v         = m_forward ? std::max(0.0, m_vel) : -std::max(0.0, m_vel);
+        ++g_turns;
+
+        g_pHyprRenderer->damageMonitor(MON);
+    }
+
+  private:
+    static double swipeDist() {
+        static auto PDIST = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_distance");
+        return std::max(50.0, sc<double>(*PDIST));
+    }
+
+    void applyDelta(double rawDx) {
+        static auto PINVERT = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_invert");
+        const double DX     = (*PINVERT ? -rawDx : rawDx);
+        const auto   NOW    = Clock::now();
+        const double DT     = std::clamp(std::chrono::duration<double>(NOW - m_lastAt).count(), 0.001, 0.2);
+        m_lastAt            = NOW;
+
+        const double PREV_TOTAL = m_total;
+        m_total += DX;
+        const double DIST = swipeDist();
+        const double INST = (std::abs(m_total) - std::abs(PREV_TOTAL)) / (DIST * DT);
+        m_vel             = m_vel * 0.6 + INST * 0.4;
+
+        const auto MON = m_mon.lock();
+        const auto OLD = m_startWs.lock();
+        if (!MON || !OLD)
+            return;
+
+        if (std::abs(m_total) < 1.0)
+            return;
+
+        const bool WANT_FORWARD = m_total > 0;
+        if (!m_hasTarget || WANT_FORWARD != m_forward) {
+            m_forward = WANT_FORWARD;
+            m_newId   = 0;
+            m_targetWs = resolveNeighbor(MON, OLD, m_forward, m_newId);
+            auto TARGET = m_targetWs.lock();
+            if (!TARGET && m_newId < 1) {
+                m_hasTarget = false;
+                endFold(MON->m_id);
+                return;
+            }
+            const auto SHOT = shoot(MON, TARGET, OLD);
+            if (!SHOT) {
+                m_hasTarget = false;
+                endFold(MON->m_id);
+                return;
+            }
+            const auto OLD_SEL = Workspace::selector(*OLD);
+            const auto NEW_SEL = TARGET ? Workspace::selector(*TARGET) : std::to_string(m_newId);
+
+            auto& F = g_folds[MON->m_id];
+            if (!F) {
+                F          = makeShared<SFold>();
+                F->monitor = MON;
+            }
+            F->swiping = true;
+            F->ending  = false;
+            F->last    = NOW;
+            F->key     = 0;
+            F->live.reset();
+            F->book.pages.clear();
+            F->book.leaves.clear();
+            if (m_forward) {
+                F->book.pages.push_back({OLD_SEL, nullptr});
+                F->book.pages.push_back({NEW_SEL, SHOT});
+                F->book.live = 0;
+                F->book.leaves.push_back({0.0, 0.0});
+            } else {
+                F->book.pages.push_back({NEW_SEL, SHOT});
+                F->book.pages.push_back({OLD_SEL, nullptr});
+                F->book.live = 1;
+                F->book.leaves.push_back({1.0, 0.0});
+            }
+            m_hasTarget = true;
+        }
+
+        const double PROG = std::clamp(std::abs(m_total) / DIST, 0.0, 0.995);
+        if (const auto IT = g_folds.find(MON->m_id); IT != g_folds.end() && IT->second && !IT->second->book.leaves.empty()) {
+            IT->second->book.leaves[0].x = m_forward ? PROG : (1.0 - PROG);
+            IT->second->book.leaves[0].v = 0.0;
+            IT->second->swiping          = true;
+            IT->second->last             = NOW;
+            g_pHyprRenderer->damageMonitor(MON);
+        }
+    }
+
+    UP<ITrackpadGesture>            m_orig;
+    bool                            m_usingOrig = false;
+    bool                            m_active    = false;
+    bool                            m_hasTarget = false;
+    bool                            m_forward   = true;
+    double                          m_total     = 0;
+    double                          m_vel       = 0;
+    Clock::time_point               m_lastAt;
+    PHLMONITORREF                   m_mon;
+    PHLWORKSPACEREF                 m_startWs;
+    PHLWORKSPACEREF                 m_targetWs;
+    Workspace::WorkspaceIDContainer m_newId = 0;
+};
+
+static std::vector<WP<CTrackpadGestures::SGestureData>> g_wrappedGestures;
+
+static void wrapSwipeGestures() {
+    std::erase_if(g_wrappedGestures, [](const auto& w) { return w.expired(); });
+    if (!g_pTrackpadGestures)
+        return;
+    for (const auto& g : g_pTrackpadGestures->m_gestures) {
+        if (!g || !g->gesture)
+            continue;
+        if (dynamic_cast<CDuoSwipeGesture*>(g->gesture.get()))
+            continue;
+        if (dynamic_cast<CWorkspaceSwipeGesture*>(g->gesture.get())) {
+            g->gesture = makeUnique<CDuoSwipeGesture>(std::move(g->gesture));
+            g_wrappedGestures.push_back(g);
+        }
+    }
+}
+
+static void unwrapSwipeGestures() {
+    for (const auto& w : g_wrappedGestures) {
+        const auto G = w.lock();
+        if (!G || !G->gesture)
+            continue;
+        if (auto* duo = dynamic_cast<CDuoSwipeGesture*>(G->gesture.get())) {
+            if (auto orig = duo->takeOriginal())
+                G->gesture = std::move(orig);
+        }
+    }
+    g_wrappedGestures.clear();
 }
 
 // -------------------------------------------------------------- hyprctl ----
@@ -932,7 +1299,12 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         g_pool.erase(m->m_id);
     }));
     g_listeners.emplace_back(E.monitor.added.listen([](PHLMONITOR) { warmUpSoon(); }));
-    g_listeners.emplace_back(E.config.reloaded.listen([] { warmUpSoon(); })); // animations may have been switched
+    g_listeners.emplace_back(E.config.reloaded.listen([] {
+        wrapSwipeGestures();
+        warmUpSoon();
+    })); // animations may have been switched
+
+    wrapSwipeGestures();
 
     for (const auto& m : State::monitorState()->monitors()) {
         if (m)
@@ -951,6 +1323,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
+    unwrapSwipeGestures();
     g_listeners.clear();
     g_warmLater.reset();
     if (g_cmd)

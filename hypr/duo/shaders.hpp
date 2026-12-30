@@ -64,12 +64,13 @@ uniform float     uBend;   // half size of the bend at the spine, in half widths
 
 // one mip level through a cubic B-spline (4 taps): as smooth as a wide blur, without its cost
 vec3 soft(vec2 uv, float level) {
-    vec2 size = vec2(textureSize(uPage, int(level)));
+    vec2 size = max(vec2(textureSize(uPage, int(level))), vec2(1.0));
     vec2 st = uv * size - 0.5, f = fract(st);
     st -= f;
     vec2 f2 = f * f, f3 = f2 * f;
     vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, w3 = f3 / 6.0;
-    vec2 w2 = 1.0 - w0 - w1 - w3, g0 = w0 + w1, g1 = w2 + w3;
+    vec2 w2 = 1.0 - w0 - w1 - w3;
+    vec2 g0 = max(w0 + w1, vec2(1e-4)), g1 = max(w2 + w3, vec2(1e-4));
     vec2 a = (st - 0.5 + w1 / g0) / size, b = (st + 1.5 + w3 / g1) / size;
     return (textureLod(uPage, a, level).rgb * g0.x + textureLod(uPage, vec2(b.x, a.y), level).rgb * g1.x) * g0.y +
            (textureLod(uPage, vec2(a.x, b.y), level).rgb * g0.x + textureLod(uPage, b, level).rgb * g1.x) * g1.y;
@@ -79,13 +80,20 @@ vec3 soft(vec2 uv, float level) {
 vec3 pageBlur(vec2 b, float rad) {
     vec2 uv = (uToUV * vec3(b, 1.0)).xy;
     if (rad < 0.25) return textureLod(uPage, uv, 0.0).rgb;
-    float lod = log2(rad * 0.605);
+    ivec2 baseSize = textureSize(uPage, 0);
+    float maxLod = max(0.0, floor(log2(max(float(max(baseSize.x, baseSize.y)), 1.0))));
+    float lod = clamp(log2(rad * 0.605), -8.0, maxLod);
     if (lod <= 0.0) return mix(textureLod(uPage, uv, 0.0).rgb, soft(uv, 0.0), smoothstep(0.25, 1.65, rad));
-    float l = floor(lod);
-    return mix(soft(uv, l), soft(uv, l + 1.0), lod - l);
+    float l = min(floor(lod), maxLod);
+    float l1 = min(l + 1.0, maxLod);
+    return mix(soft(uv, l), soft(uv, l1), lod - l);
 }
 
-float pullOf(float open) { return 1.0 - pow(1.0 - clamp((open - 0.004) / 0.996, 0.0, 1.0), 4.0); }
+float pullOf(float open) {
+    float t = 1.0 - clamp((open - 0.004) / 0.996, 0.0, 1.0);
+    float t2 = t * t;
+    return 1.0 - t2 * t2;
+}
 
 // focus leaves from the free edge inwards ahead of the movement, and is the last thing to return.
 // With a bend the frost starts inside the curve, so the glass turns milky as it turns.
@@ -187,7 +195,8 @@ void main() {
                 // dark titanium: satin across the band, one thin polished line at each lip
                 float u  = clamp((lo.z + ld.z * t) / (uWedge * uHalf.x), -1.0, 1.0);
                 float y  = (pA + dir * first).y / uHalf.y;
-                float sat = 0.115 + 0.085 * exp(-pow((abs(u) - 0.25) * 1.6, 2.0));
+                float ed  = (abs(u) - 0.25) * 1.6;
+                float sat = 0.115 + 0.085 * exp(-(ed * ed));
                 sat *= 0.80 + 0.20 * cos(y * 1.7 + 0.5);
                 float lip = smoothstep(0.70, 0.84, abs(u)) * smoothstep(1.0, 0.92, abs(u));
                 res = vec4((vec3(0.98, 0.985, 1.0) * sat + vec3(0.30, 0.305, 0.32) * lip), 1.0) * cE;
