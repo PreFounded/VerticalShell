@@ -11,15 +11,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
       - name: Install test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg imagemagick mpv playerctl dbus python3-gi gir1.2-glib-2.0
+          sudo apt-get install -y --no-install-recommends python3 ffmpeg imagemagick mpv playerctl dbus python3-gi gir1.2-glib-2.0
           if ! command -v magick >/dev/null 2>&1; then
             sudo ln -sf "$(command -v convert)" /usr/local/bin/magick
           fi
@@ -47,8 +42,8 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           mkdir -p "$RUNNER_TEMP/test-home"
-          HOME="$RUNNER_TEMP/test-home" PYTHONPATH=scripts/day python3 -m unittest discover -s scripts/day/tests
-          HOME="$RUNNER_TEMP/test-home" python3 -m unittest discover -s scripts/music/tests
+          HOME="$RUNNER_TEMP/test-home" PYTHONPATH=scripts/day /usr/bin/python3 -m unittest discover -s scripts/day/tests
+          HOME="$RUNNER_TEMP/test-home" /usr/bin/python3 -m unittest discover -s scripts/music/tests
 
       - name: Check for legacy strings
         run: |
