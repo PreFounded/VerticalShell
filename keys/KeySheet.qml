@@ -6,6 +6,8 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import qs
+import qs.services
+import qs.light
 
 // Quick keybinds cheatsheet overlay for VerticalShell.
 //   Super + /  (verticalshell:keys): tap toggles pinned (with live search); hold peeks while held.
@@ -208,8 +210,6 @@ Scope {
                 }
                 radius: Theme.rounding
                 color: Theme.bg
-                border.width: 1
-                border.color: Theme.border
                 opacity: Math.max(0, Math.min(1, spring.value * 1.25))
                 scale: 0.92 + 0.08 * spring.value
 
@@ -427,6 +427,13 @@ Scope {
                         font { family: Theme.font; pixelSize: Theme.textBody }
                     }
                 }
+            }
+
+            CardLight {
+                target: card
+                tint: WallPalette.rawA
+                energy: root.open && spring.value > 0.7 ? 1 : 0
+                speed: Math.abs(spring.velocity) * 200 + Math.abs(tall.velocity)
             }
         }
     }

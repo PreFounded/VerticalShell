@@ -50,6 +50,9 @@ Item {
     property bool expired: false
     readonly property real life: (card.w?.timeout ?? 0) > 0 ? Math.max(0, 1 - elapsed / card.w.timeout) : 1
     onWChanged: { elapsed = 0; expired = false }
+    // alone, its time runs out along the pocket's edge; with company each card keeps its own hairline
+    readonly property bool alone: popup && Notifs.popupGroups.length === 1 && Notifs.popupGroups[0] === g
+    Binding { target: Notifs; property: "popupLife"; value: card.life; when: card.alone && !card.expired }
     FrameAnimation {
         running: card.popup && (card.w?.timeout ?? 0) > 0 && !card.expired
                  && !(card.paused || card.hovered || card.expanded || drag.active)
@@ -90,7 +93,7 @@ Item {
         radius: 16
         color: hover.hovered ? Qt.rgba(1, 1, 1, 0.105) : Qt.rgba(1, 1, 1, 0.07)
         border.width: 1
-        border.color: (card.w?.critical ?? false) ? Qt.rgba(1, 0.27, 0.23, 0.55) : Qt.rgba(1, 1, 1, 0.05)
+        border.color: (card.w?.critical ?? false) && !card.popup ? Qt.rgba(1, 0.27, 0.23, 0.55) : Qt.rgba(1, 1, 1, 0.05)
         opacity: Theme.emerge(arrive.value) * Math.max(0, 1 - leave.value * 1.15) * (1 - card.away * 0.9)
         scale: (0.9 + 0.1 * arrive.value) * (1 - 0.08 * leave.value)
         layer.enabled: visible && opacity > 0.01 && card.soft > 0.01
@@ -455,8 +458,9 @@ Item {
             height: 2
             radius: 1
             width: (parent.width - 32) * card.life
-            color: Theme.accent
-            opacity: 0.55
+            color: Theme.text
+            opacity: card.alone ? 0 : 0.4
+            Behavior on opacity { Anim { duration: Theme.durSmall } }
         }
     }
 }

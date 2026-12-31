@@ -361,7 +361,7 @@ Scope {
                 readonly property real todoPillReveal: ramp(near(todoHostLoader.item?.todoPillW ?? 0, todoHostLoader.item?.todoPillH ?? 0)) * todoPillGate.value
                 readonly property real chronoReveal: Math.max(0, Math.min(1, (near(chronoHostLoader.item?.chronoW ?? 0, chronoHostLoader.item?.chronoH ?? 0) - 0.62) / 0.34)) * chronoGate.value
                 readonly property real shelfReveal: Math.max(0, Math.min(1, (near(shelfHostLoader.item?.shelfW ?? 0, shelfHostLoader.item?.shelfH ?? 0) - 0.5) / 0.44)) * shelfGate.value
-                readonly property real mouthGlow: Math.max(near(mouthW, mouthH) * bookGate.value, near(launchMouthW, launchMouthH) * launcherGate.value * 0.75)
+                readonly property real mouthGlow: Math.max(near(mouthW, mouthH) * bookGate.value, launcherHost.leaving ? 0 : near(launchMouthW, launchMouthH) * launcherGate.value * 0.75)
 
                 // ---------------------------------------------------------- light on the edge
                 // Pills light it in their own colour. Tucked or showing workspaces, only a live mic,
@@ -506,7 +506,7 @@ Scope {
                     charge: hoverArea.rim.charge
                     pulse: win.mode === "swell" ? pillHost.pulse : 1
                     speed: {
-                        if (win.fullscreenActive && island.y < 0) return 0;
+                        if ((win.fullscreenActive && island.y < 0) || launcherHost.leaving) return 0;
                         const s = Math.max(Math.abs(wSpring.velocity) * 0.5, Math.abs(hSpring.velocity) * 2);
                         return s < 40 ? 0 : s;
                     }

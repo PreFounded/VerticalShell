@@ -25,6 +25,7 @@ Singleton {
     property bool dnd: false
     property var list: []
     property var popups: []
+    property real popupLife: 1          // time left of the only popup showing (1 with several, or none)
     readonly property int count: list.length
     readonly property int maxList: 100
     readonly property int maxPopups: 4

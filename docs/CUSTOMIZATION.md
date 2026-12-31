@@ -49,6 +49,7 @@ Start from `config.example.json` (or run `./scripts/install.sh` which copies it 
 | `barHeight` | `36` | Notch bottom height (`islandHeight = max(24, barHeight - frame)`). |
 | `rounding` | `20` | Corner & ear rounding radius for pockets. |
 | `reducedMotion` | `false` | When `true`, snaps `Spring` transitions immediately and shortens `Anim` durations to `60–100 ms`. |
+| `pockets` | `"smooth"` | How the bottom corner pockets open: `"smooth"` glides from rest, `"classic"` is the quicker spring. |
 | `dayStart` | `7` | Hour (0–23) when the day-progress bar begins. |
 | `dayEnd` | `23` | Hour (0–23) when the day-progress bar ends. |
 

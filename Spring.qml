@@ -25,6 +25,7 @@ FrameAnimation {
     property real closeDamping: 1
     property real closeKick: Theme.springCloseKick
     property real epsilon: 0.01
+    property real maxStep: 0.05        // s; longest frame it will follow. Lower: a stall pauses it instead of jumping
     property bool settled: true
     property bool _ready: false
     property bool _closing: false
@@ -72,7 +73,7 @@ FrameAnimation {
 
     running: !settled
     onTriggered: {
-        const dt = Math.min(Math.max(frameTime, 0), 0.05) * Theme.motionTimeScale;
+        const dt = Math.min(Math.max(frameTime, 0), maxStep) * Theme.motionTimeScale;
         if (dt <= 0) return;
         const w = _w;
         const z = Math.min(1, Math.max(0.05, _z));

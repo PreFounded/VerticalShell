@@ -7,6 +7,7 @@ import Quickshell.Wayland
 import qs
 import qs.services
 import qs.dash.right
+import qs.light
 
 // Desktop right-click menu. One black card, no submenus:
 //   wallpapers   every image + live video in ~/Pictures/Wallpapers, current one ticked
@@ -363,6 +364,16 @@ Scope {
                         WidgetRow { icon: "graphic_eq"; label: "Visualizer"; key: "visualizer" }
                     }
                 }
+            }
+
+            // the light starts at the click point the card grows from
+            CardLight {
+                target: card
+                fromX: card.fx
+                fromY: DesktopState.menuCentred ? 0 : card.fy
+                tint: WallPalette.rawA
+                energy: DesktopState.menuOpen && unfold.value > 0.6 ? 0.75 : 0
+                speed: (Math.abs(grow.velocity) + Math.abs(unfold.velocity)) * 160
             }
         }
     }

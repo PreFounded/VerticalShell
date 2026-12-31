@@ -89,6 +89,9 @@ Scope {
         if (type === "rec" && thumb !== "") run(["rm", "-f", thumb.replace("file://", "")]);
         dismiss();
     }
+    // time left, for the edge; hovering holds the card and fills it up again
+    property real life01: 1
+    NumberAnimation on life01 { running: life.running; from: 1; to: 0; duration: root.lifeMs; onStopped: root.life01 = 1 }
     Timer { id: copiedTimer; interval: 1400; onTriggered: root.copied = false }
 
     // swipe-to-dismiss offset (a spring: follows the finger while dragging, then either settles
@@ -103,6 +106,9 @@ Scope {
         pad: 12
         hoverCorner: false
         forced: root.showing && !root.pocketOpen
+        lightTint: root.copied ? Theme.green : root.type === "rec" ? Theme.red : WallPalette.rawA
+        lightEnergy: 0.85
+        lightCharge: root.showing ? root.life01 : 0
 
         content: Item {
             id: card

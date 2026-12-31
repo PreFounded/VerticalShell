@@ -86,6 +86,7 @@ VerticalShell/
 │   ├── DesktopMenu.qml         # Overlay right-click menu (wallpapers, quick actions, widget toggles)
 │   └── DesktopVisualizer.qml   # Bottom-edge 300px Tide shader strip (separate surface, gated)
 ├── wsdial/                     # Alt+Tab workspace dial (`WsDial.qml`)
+├── light/                      # The light on the edge of every popup (`EdgeLight.qml`, `CardLight.qml`, `Glow.qml`)
 ├── notif/                      # Wayland NotificationServer toast stack (`NotifPocket`, `NotifList`, `NotifCard`)
 ├── capture/                    # Region screenshot & screen recording (`CaptureOverlay`, `CaptureCard`, `CapturePill`, `CaptureReadout`, shaders/)
 ├── notebook/                   # Floating daily ink/text notebook (`Book`, `Board`, `Page`, `PageCanvas`, `PageStack`, `Paper`, `Leaf`, `Ribbon`, `TitlePage`, `ToolPill`, `ink.js`, shaders/)
@@ -253,6 +254,7 @@ HOME=/tmp/verticalshell-test-empty PYTHONDONTWRITEBYTECODE=1 \
 tests/notch/smoke.sh                      # opens every surface once; must end with "smoke: clean"
 env RENDER=software tests/notch/smoke.sh  # the same with the software renderer
 python3 tests/notch/run.py                # notch behavior end to end (a few minutes)
+python3 tests/light/run.py                # light on the popups, pixel checks (about two minutes, needs a GPU)
 tests/notch/music_check.sh                # music surfaces with real key presses, mock server, no sound
 python3 scripts/music/tests/test_musicd.py # the player alone
 

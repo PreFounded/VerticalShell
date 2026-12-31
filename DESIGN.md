@@ -160,3 +160,36 @@ Hardware OpenGL is the default (`performance.softwareRenderer: false`), but ever
 - **The library opens in place.** The media card grows, nothing new is stacked on top. Screens lower than 860 px get a shorter list.
 - **The shelf is for the keyboard.** The front cover is large and flat, words sit below it, and nothing needs a click. A picked cover travels to its place in the pill, so you see where it went.
 - **Errors are one plain sentence** in the media card (`Music.notice`). With the module off there is no trace of music, also not in the key sheet.
+
+---
+
+## 11. Every popup speaks in the same light (`light/`)
+
+`EdgeLight.qml` is section 8's light for every other silhouette: corner pocket, strip panel, dial, free card
+(`CardLight.qml`). `Glow.qml` holds the behaviour, `shaders/edge.frag` the look.
+
+- **It pools, it doesn't outline.** Bright where the surface came from or where you are looking (free corner,
+  the dial's pick, the click point, under the notch), thin away from it, gone before the frame. No 1 px borders
+  on a surface that has it.
+- **Colour = meaning, else the wallpaper.** Notifications: red for critical, else the app's own colour
+  (`tints.js`). Controls and inbox: focus colour in Focus. Capture: red for recording, green when copied.
+  Workspace dial: the pick. Notebook tools: the ink.
+- **It runs in and back out.** Once the surface is about 60 % out, a comet runs along the edge from one frame end
+  to the other (left to right on cards) and leaves the light behind it; on close it runs back the way it came.
+  Never start it earlier: on a surface that is still growing nobody sees it.
+- **The launcher leaves dark** (`runsOut: false`, `launcherHost.leaving`): lit on the way out of the notch only.
+- **It can carry a value** (`charge`): a lone notification and the capture card drain it as their time runs out.
+- **The pointer carries a second pool** along the edge (`lampOn` / `lampAt`); in the workspace panel it is the pick.
+- Bind `tint` to plain colours (`WallPalette.rawA`, not `.a`): an animated one restarts the sweep every frame.
+- `notch.glow` in `config.json` scales all of it; 0 = off.
+- `ipc call launcher show` is swallowed by `qs` itself; use `toggle`.
+- Tests: `tests/light/run.py`. Shader: same qsb line as section 8, bump N in `EdgeLight.qml`.
+
+## 12. The bottom pockets glide (`Pocket.qml`, `smooth`)
+
+- **Same shape as always, calmer motion.** From rest, no launch kick, no overshoot: about 0.38 s out, 0.3 s back.
+- **The light waits until the pocket is 94 % home**, so its run along the edge is seen.
+- **A stall is a pause, never a jump** (`Spring.maxStep`): the first open of a session stalls about 120 ms while it
+  is first drawn; with the old spring that was a 119 px leap in one frame.
+- `theme.pockets: "classic"` in `config.json` brings the quick spring back, live. The top-right pocket keeps it.
+

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs
 import qs.services
+import qs.light
 
 // Notebook tools: a small black pill in the Capture pill's look, sitting just under the book.
 // One highlight glides between tools (two edges on separate springs); then the five inks (the
@@ -202,6 +203,13 @@ Item {
                 KeyHint { anchors.verticalCenter: parent.verticalCenter; text: "[ ]"; rightPadding: 4 }
             }
         }
+    }
+
+    // its edge takes the ink you are holding
+    CardLight {
+        target: body
+        tint: root.curInk
+        energy: 0.8
     }
 
     component Gap: Item { width: 2; height: 1 }

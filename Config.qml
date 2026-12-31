@@ -55,6 +55,7 @@ Singleton {
         barHeight: -1,
         rounding: -1,
         reducedMotion: false,
+        pockets: "smooth",     // how the bottom pockets open: "smooth" or "classic"
         dayStart: "06:00",
         dayEnd: "22:00"
     })

@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import qs
 import qs.services as Services
+import qs.light
 
 // Chrysalis-inspired liquid-detaching launcher hosted inside Bar.qml by NotchLauncherHost.qml.
 // Open choreography (~480ms, deliberate & organic):
@@ -170,7 +171,7 @@ Item {
         return 36 * (1 - (gap - 36) / 22);
     }
     readonly property real neckGlowAmt: {
-        if (!_neckLive || blendK <= 0.5) return 0;
+        if (!active || !_neckLive || blendK <= 0.5) return 0;     // coming out only
         const rise = Math.max(0, Math.min(1, (gap + 6) / 22));
         const fall = Math.max(0, Math.min(1, (58 - gap) / 20));
         return rise * fall;
@@ -445,8 +446,6 @@ Item {
             height: root.pillH
             radius: root.pillRadius
             color: Theme.bg
-            border.width: 1
-            border.color: Qt.rgba(1, 1, 1, 0.10 * root.contentAlpha)
             clip: true
             scale: root._closingLaunch ? root._launchScale : 1.0
             opacity: root._closingLaunch ? root._launchOpacity : 1.0
@@ -457,26 +456,6 @@ Item {
                 anchors.fill: parent
                 acceptedButtons: Qt.AllButtons
                 onPressed: mouse => mouse.accepted = true
-            }
-
-            // Faint top-edge wallpaper-tinted sheen
-            Rectangle {
-                anchors {
-                    top: parent.top
-                    left: parent.left
-                    right: parent.right
-                    topMargin: 1
-                    leftMargin: Math.round(pill.radius * 0.65)
-                    rightMargin: Math.round(pill.radius * 0.65)
-                }
-                height: 1
-                opacity: 0.26 * root.contentAlpha
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: "transparent" }
-                    GradientStop { position: 0.5; color: Services.WallPalette.a }
-                    GradientStop { position: 1.0; color: "transparent" }
-                }
             }
 
             // -------------------------------------------------------- top input bar (52px)
@@ -705,6 +684,18 @@ Item {
                     }
                 }
             }
+        }
+
+        // the notch's light, carried down by the drop: it pools under the notch it came out of
+        CardLight {
+            z: 3
+            target: pill
+            transformOrigin: Item.Top
+            tint: Services.WallPalette.rawA
+            energy: root.active && root._unfurl && root.unfurlProgress > 0.6 ? 0.8 : 0
+            runsOut: false          // leaving, it goes dark with the drop
+            speed: root.active ? Math.abs(wSpring.velocity) * 0.5 + Math.abs(traySpring.velocity) : 0
+            fade: pill.opacity * root.contentAlpha
         }
     }
 }

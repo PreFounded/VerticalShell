@@ -39,6 +39,7 @@
     "barHeight": 36,
     "rounding": 20,
     "reducedMotion": false,
+    "pockets": "smooth",
     "dayStart": "06:00",
     "dayEnd": "22:00"
   },

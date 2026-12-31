@@ -26,12 +26,15 @@ Item {
     readonly property bool launcherActive: isHost && Services.Launcher.open && !fullscreenActive
     property bool launcherAlive: false
     property bool gulp: false
+    property bool leaving: false        // on its way back in: the notch takes it dark
 
     readonly property var launcher: launcherWinLoader.item ? launcherWinLoader.item.launcherItem : null
     readonly property bool launcherMouth: launcherAlive && (launcher ? launcher.wantMouth : launcherActive)
     readonly property bool launcherKeys: launcherAlive && launcherActive && !fullscreenActive
 
     onLauncherActiveChanged: {
+        leaving = !launcherActive && launcherAlive;
+        if (leaving) leavingTimer.restart(); else leavingTimer.stop();
         if (launcherActive) {
             launcherAlive = true;
         }
@@ -52,6 +55,7 @@ Item {
         launcherAlive = false;
     }
 
+    Timer { id: leavingTimer; interval: 900 / Math.max(0.05, Theme.motionTimeScale); onTriggered: root.leaving = false }
     Timer { id: gulpTimer; interval: 450; onTriggered: root.gulp = false }
 
     visible: false

@@ -17,6 +17,12 @@ Hardware OpenGL rendering is **enabled out of the box** (`performance.softwareRe
 
 *15-second tour (right pocket with media card, notch song shelf, floating notebook, launcher, keybinds sheet, and local todos). [Watch or download full 1280×800 30 fps MP4](docs/screenshots/demo.mp4).*
 
+### One light for every popup
+
+![The light on the popups](docs/screenshots/light.webp)
+
+Pockets, notifications, the launcher, the workspace dial, and the capture bar carry the notch's light on their edge. It takes the color of the app or the wallpaper, turns red while recording, and drains as a notification runs out. `notch.glow` in `config.json` sets its strength (`0` = off). It needs the GPU renderer. [Watch the 31-second film](docs/screenshots/light.mp4).
+
 | Dynamic Notch Song Shelf (`Super+\`) | Right Pocket & Media Card (`Super+N`) | Desktop Menu & Wallpaper Picker |
 | :---: | :---: | :---: |
 | ![Song shelf in the notch](docs/screenshots/shelf.webp) | ![Right pocket and media card](docs/screenshots/right-media.webp) | ![Desktop right-click menu](docs/screenshots/desktop-menu.webp) |

@@ -3,6 +3,7 @@ import QtQuick
 import qs
 import qs.services
 import qs.dash.right
+import qs.light
 
 // The capture controls: a floating black pill, bottom centre, that rises out of the bottom
 // frame edge when the overlay opens (liquid, a hair of overshoot) and drops straight back into
@@ -162,6 +163,13 @@ Item {
                 onClicked: Capture.cancel()
             }
         }
+    }
+
+    CardLight {
+        target: body
+        tint: Capture.mode === "rec" ? Theme.red : WallPalette.rawA
+        energy: root.shown && rise.value > 0.6 ? 0.85 : 0
+        speed: Math.abs(rise.velocity) * 72 + Math.abs(wSpring.velocity)
     }
 
     // ------------------------------------------------------------------ pieces

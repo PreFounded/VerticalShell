@@ -17,6 +17,7 @@ Pocket {
     corner: "br"
     name: "right"
     contentWidth: 356
+    lightTint: Notifs.dnd ? Theme.focus : WallPalette.rawA
     onOpened: Sys.refresh()
     Binding { target: Sys; property: "watching"; value: p.open }
 

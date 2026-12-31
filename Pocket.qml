@@ -5,6 +5,8 @@ import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
+import qs.services
+import qs.light
 
 // A pocket: one corner of the black frame swells into a panel (Caelestia style).
 //  - fixed width, grows along one axis only (height), out of the frame edge
@@ -17,7 +19,8 @@ import Quickshell.Hyprland
 //    of jumping (new notification, inbox switch, media card appearing)
 //  - content materialises: it comes into focus (and up from 95%) out of the frame corner once the
 //    edge has made room, and on close it loses focus first, ahead of the retracting shape
-//  - while the shape moves, its free corner catches a little light; gone the moment it rests
+//  - the edge carries light like the notch's (light/EdgeLight.qml): it pools at the free corner and
+//    is gone before the frame. Colour = what the pocket is saying (lightTint), or the wallpaper's
 //  - content that animates its own height can say so (`readonly property bool drivesSize`): the
 //    edge then follows it exactly instead of springing after it
 //  - ears on both sides and the inner corner share one radius that flattens when small
@@ -32,6 +35,16 @@ Scope {
     property Component content
     property bool hoverCorner: true     // hovering the frame corner peeks it
     property bool forced: false         // open regardless (e.g. notification popups)
+
+    // the light on the edge; ping() runs one glint round it
+    property color lightTint: WallPalette.rawA
+    property real lightEnergy: 0.6
+    property real lightCharge: 1        // a value the edge carries: drains from the frame to the corner
+    signal ping()
+
+    // Bottom pockets rise from rest and glide to a stop, no launch kick and no overshoot
+    // (theme.pockets: "classic" in config.json = the quick spring). Same shape either way.
+    readonly property bool smooth: corner !== "tr" && Config.theme.pockets !== "classic" && !Theme.reducedMotion
 
     property bool pinned: false         // opened by key/ipc: stays until toggled, Esc or click outside
     property bool hoverOpen: false
@@ -115,13 +128,26 @@ Scope {
             readonly property bool open: pocket.open && !fullscreenActive
 
             // openness: liquid swell out (tiny overshoot), straight retract back in
-            Spring { id: openness; target: perScreen.open ? 1 : 0; retract: true }
+            // smooth: waits until the window has drawn a frame, so building it never eats the start
+            property bool staged: false
+            Spring {
+                id: openness
+                target: perScreen.open && (perScreen.staged || !pocket.smooth) ? 1 : 0
+                retract: true
+                omega: pocket.smooth ? 12 : Theme.springOmega
+                damping: pocket.smooth ? 1 : Theme.springOpenDamping
+                kick: pocket.smooth ? 0 : Theme.springKick
+                closeOmega: pocket.smooth ? 15 : Theme.springCloseOmega
+                closeKick: pocket.smooth ? 0.12 : Theme.springCloseKick
+                epsilon: pocket.smooth ? 0.001 : 0.01
+                maxStep: pocket.smooth ? 0.02 : 0.05
+            }
             Binding { target: pocket; property: "progress"; value: openness.value }
             // the content's own spring: waits for room on the way in, leaves first on the way out
             Spring {
                 id: reveal
-                target: perScreen.open && openness.value > 0.3 ? 1 : 0
-                omega: 17; damping: 1; kick: 0.35; epsilon: 0.002
+                target: perScreen.open && openness.value > (pocket.smooth ? 0.35 : 0.3) ? 1 : 0
+                omega: pocket.smooth ? 12 : 17; damping: 1; kick: pocket.smooth ? 0 : 0.35; epsilon: 0.002
                 retract: true; closeOmega: 34
             }
 
@@ -162,7 +188,12 @@ Scope {
                 left: !win.rightSide
                 right: win.rightSide
             }
-            implicitWidth: bodyW + Theme.rounding + 8
+            implicitWidth: fullW + Theme.rounding + 8
+            FrameAnimation {
+                property int drawn: 0
+                running: !perScreen.staged
+                onTriggered: if (++drawn > 1) perScreen.staged = true
+            }
             implicitHeight: (screen?.height ?? 1080) - Theme.barHeight - 24
             // hitZone covers the pocket body while open or retracting (closed-state corner hover
             // is handled by Frame.qml via BarState.cornerHover).
@@ -182,6 +213,7 @@ Scope {
                 Math.max(260, (screen?.width ?? 1280) - t - pocket.pad * 2 - Theme.rounding - 16)
             )
             readonly property real bodyW: t + effContentWidth + pocket.pad * 2
+            readonly property real fullW: bodyW
             // size = how far the pocket reaches past the frame when fully open
             readonly property real maxS: height - Theme.rounding - 8 - t
             readonly property real wantS: Math.min(loader.implicitHeight + pocket.pad * 2, maxS)
@@ -201,7 +233,7 @@ Scope {
             onWantSChanged: syncSize()
             onOpenChanged: syncSize()
             Component.onCompleted: { size.target = win.wantS; size.snap() }
-            Component.onDestruction: { if (hover.hovered) pocket.hovered = false; }
+            Component.onDestruction: { perScreen.staged = false; if (hover.hovered) pocket.hovered = false; }
 
             readonly property real p: openness.value
             readonly property real outH: Math.max(0, p * size.value)
@@ -222,7 +254,7 @@ Scope {
                 readonly property real reach: win.open ? Math.max(win.outH, win.wantS) : win.outH
                 readonly property bool live: reach > 0.5
                 readonly property real slop: live ? Theme.rounding + 6 : 0
-                width: live ? win.bodyW + slop : 0
+                width: live ? (win.open ? win.fullW : win.bodyW) + slop : 0
                 height: live ? win.t + reach + slop : 0
                 x: win.rightSide ? win.width - width : 0
                 y: win.bottom ? win.height - height : 0
@@ -280,74 +312,29 @@ Scope {
                     yScale: win.bottom ? -1 : 1
                 }
                 readonly property real ww: width
-                readonly property real rr: Theme.rounding
                 readonly property real bx: ww - win.bodyW
-                readonly property real ry: Math.max(0.01, win.ry)
+                readonly property real ex: Theme.rounding
+                readonly property real ey: Math.max(0.01, win.ry)
+                readonly property real cx: Theme.rounding
+                readonly property real cy: Math.max(0.01, win.ry)
                 ShapePath {
                     fillColor: Theme.bg
                     strokeColor: "transparent"
                     strokeWidth: -1
-                    startX: shape.bx - shape.rr; startY: -1
+                    startX: shape.bx - shape.ex; startY: -1
                     // edge ear: concave, full radius along the frame, ry across it
-                    PathLine { x: shape.bx - shape.rr; y: win.t }
-                    PathArc { x: shape.bx; y: win.t + shape.ry; radiusX: shape.rr; radiusY: shape.ry }
+                    PathLine { x: shape.bx - shape.ex; y: win.t }
+                    PathArc { x: shape.bx; y: win.t + shape.ey; radiusX: shape.ex; radiusY: shape.ey }
                     // body side, inner corner (same flattening)
-                    PathLine { x: shape.bx; y: win.h - shape.ry }
-                    PathArc { x: shape.bx + shape.rr; y: win.h; radiusX: shape.rr; radiusY: shape.ry; direction: PathArc.Counterclockwise }
+                    PathLine { x: shape.bx; y: win.h - shape.cy }
+                    PathArc { x: shape.bx + shape.cx; y: win.h; radiusX: shape.cx; radiusY: shape.cy; direction: PathArc.Counterclockwise }
                     // moving edge, then the side ear on the perpendicular frame strip
-                    PathLine { x: shape.ww - win.t - shape.rr; y: win.h }
-                    PathArc { x: shape.ww - win.t; y: win.h + shape.rr; radiusX: shape.rr; radiusY: shape.rr }
+                    PathLine { x: shape.ww - win.t - Theme.rounding; y: win.h }
+                    PathArc { x: shape.ww - win.t; y: win.h + Theme.rounding; radiusX: Theme.rounding; radiusY: Theme.rounding }
                     // back over the frame (1px lip past the screen edges)
-                    PathLine { x: shape.ww + 1; y: win.h + shape.rr }
+                    PathLine { x: shape.ww + 1; y: win.h + Theme.rounding }
                     PathLine { x: shape.ww + 1; y: -1 }
-                    PathLine { x: shape.bx - shape.rr; y: -1 }
-                }
-            }
-
-            // The light on the moving edge: a 1px sliver just inside the body side, inner corner and
-            // moving edge, brightest at the free corner and faded out well before it reaches the
-            // frame. Its strength is the shape's speed, so at rest there is no line at all.
-            Shape {
-                id: glint
-                anchors.fill: parent
-                preferredRendererType: Shape.CurveRenderer
-                transform: Scale {
-                    origin.x: glint.width / 2
-                    origin.y: glint.height / 2
-                    xScale: win.rightSide ? 1 : -1
-                    yScale: win.bottom ? -1 : 1
-                }
-                readonly property real speed: Math.abs(openness.velocity) / 5 + Math.abs(size.velocity) / 2600
-                readonly property real level: Theme.reducedMotion || Theme.software ? 0
-                    : 0.42 * Math.min(1, speed) * Math.max(0, Math.min(1, (win.outH - 40) / 80))
-                visible: level > 0.004
-                readonly property real rr: Theme.rounding
-                readonly property real ry: Math.max(1.5, win.ry)
-                readonly property real bx: width - win.bodyW
-                readonly property real by: win.h
-                readonly property real reach: Math.min(win.bodyW * 0.8, win.outH * 1.1)
-                ShapePath {
-                    strokeWidth: -1
-                    strokeColor: "transparent"
-                    fillGradient: RadialGradient {
-                        centerX: glint.bx + glint.rr * 0.3; centerY: glint.by - glint.ry * 0.3
-                        focalX: centerX; focalY: centerY
-                        centerRadius: Math.max(1, glint.reach)
-                        focalRadius: 0
-                        GradientStop { position: 0; color: Qt.rgba(1, 1, 1, glint.level) }
-                        GradientStop { position: 0.35; color: Qt.rgba(1, 1, 1, glint.level * 0.45) }
-                        GradientStop { position: 0.9; color: Qt.rgba(1, 1, 1, 0) }
-                        GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
-                    }
-                    startX: glint.bx; startY: win.t + glint.ry
-                    PathLine { x: glint.bx; y: glint.by - glint.ry }
-                    PathArc { x: glint.bx + glint.rr; y: glint.by; radiusX: glint.rr; radiusY: glint.ry; direction: PathArc.Counterclockwise }
-                    PathLine { x: glint.width - win.t - glint.rr; y: glint.by }
-                    PathLine { x: glint.width - win.t - glint.rr; y: glint.by - 1 }
-                    PathLine { x: glint.bx + glint.rr; y: glint.by - 1 }
-                    PathArc { x: glint.bx + 1; y: glint.by - glint.ry; radiusX: glint.rr - 1; radiusY: glint.ry - 1; direction: PathArc.Clockwise }
-                    PathLine { x: glint.bx + 1; y: win.t + glint.ry }
-                    PathLine { x: glint.bx; y: win.t + glint.ry }
+                    PathLine { x: shape.bx - shape.ex; y: -1 }
                 }
             }
 
@@ -394,13 +381,35 @@ Scope {
                         readonly property real soft: Theme.defocus(reveal.value)
                         opacity: Theme.emerge(reveal.value)
                         visible: opacity > 0.005
-                        scale: Theme.software ? 1 : 0.95 + 0.05 * reveal.value
+                        scale: Theme.software ? 1 : pocket.smooth ? 0.97 + 0.03 * reveal.value : 0.95 + 0.05 * reveal.value
                         transformOrigin: win.bottom ? (win.rightSide ? Item.BottomRight : Item.BottomLeft) : Item.TopRight
                         layer.enabled: visible && opacity > 0.01 && soft > 0.01
                         layer.effect: Defocus { amount: loader.soft }
                         Keys.onEscapePressed: pocket.close()
                     }
                 }
+            }
+
+            EdgeLight {
+                id: light
+                kind: EdgeLight.Pocket
+                width: win.width
+                height: Math.min(win.height, Math.ceil(win.h + Theme.rounding + pad))
+                y: win.bottom ? win.height - height : 0
+                flipX: !win.rightSide
+                flipY: win.bottom
+                geoA: Qt.vector4d(width - win.bodyW, win.h, win.t, width - win.t)
+                geoB: Qt.vector4d(Theme.rounding, Math.max(1.5, win.ry), Theme.rounding, Math.max(1.5, win.ry))
+                geoC: Qt.vector4d(Theme.rounding, Theme.rounding, 0, 0)
+                tint: pocket.lightTint
+                energy: win.open && lightRoom ? pocket.lightEnergy : 0
+                readonly property bool lightRoom: openness.value > (pocket.smooth ? 0.94 : 0.6)
+                charge: pocket.lightCharge
+                speed: Math.abs(openness.velocity) * size.value * 0.6 + Math.abs(size.velocity)
+                fade: Math.max(0, Math.min(1, (win.outH - 6) / 60))
+                lampOn: win.open && hover.hovered
+                lampAt: Qt.point(hover.point.position.x, hover.point.position.y - y)
+                Connections { target: pocket; function onPing() { light.ping() } }
             }
                 }
             }

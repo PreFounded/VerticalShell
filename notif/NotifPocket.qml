@@ -6,6 +6,7 @@ import Quickshell.Hyprland
 import qs
 import qs.services
 import qs.dash
+import "../light/tints.js" as Tints
 
 // Top-right pocket. New notifications force it open as popups; hovering the top-right
 // corner (or ipc) opens the full inbox instead. VerticalShell owns org.freedesktop.Notifications.
@@ -20,6 +21,16 @@ Pocket {
     contentWidth: 352
     pad: 10
     forced: Notifs.popups.length > 0
+    // the edge says who: red for critical, else the colour the newest one's app is known by. With one
+    // popup it also carries its time left; a repeat runs a glint round it.
+    readonly property var newest: Notifs.popups.length > 0 ? Notifs.popups[0] : null
+    readonly property string appTint: newest ? Tints.app(newest.appName, newest.desktopEntry, newest.summary) : ""
+    lightTint: inbox ? (Notifs.dnd ? Theme.focus : WallPalette.rawA)
+             : Notifs.popups.some(w => w.critical) ? Theme.red
+             : appTint !== "" ? appTint : WallPalette.rawA
+    lightEnergy: inbox ? 0.6 : 0.95
+    lightCharge: inbox ? 1 : Notifs.popupLife
+    onNewestChanged: if (newest && progress > 0.5) ping()
     Binding { target: Notifs; property: "ageActive"; value: p.open && p.inbox }
 
     // Which page is showing. Latched: it only changes while the pocket stays open, so closing

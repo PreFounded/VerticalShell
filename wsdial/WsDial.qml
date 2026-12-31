@@ -9,6 +9,7 @@ import Quickshell.Hyprland
 import Quickshell.Widgets
 import qs
 import qs.services
+import qs.light
 
 // Workspace switcher: the left frame strip swells into a panel with the main monitor's
 // workspaces in number order, each drawn from its windows (the current one stays live).
@@ -618,6 +619,25 @@ Scope {
                         }
                     }
                 }
+            }
+
+            // the light sits beside the pick and travels down the edge with the ring
+            EdgeLight {
+                kind: EdgeLight.Panel
+                y: win.bodyY - Theme.rounding - pad
+                width: Math.ceil(shape.edge) + pad
+                height: win.bodyH + (Theme.rounding + pad) * 2
+                geoA: Qt.vector4d(height / 2, win.bodyH / 2, win.t, shape.edge)
+                geoB: Qt.vector4d(Theme.rounding, Math.max(1.5, shape.rx), 0, 0)
+                low: 0.45
+                tint: root.ids[root.sel] === root.suggested ? WallPalette.rawA : Theme.text
+                energy: root.shown && win.p > 0.6 ? (root.ids[root.sel] === root.suggested ? 0.65 : 0.4) : 0
+                speed: Math.abs(openness.velocity) * win.panelW * 0.6
+                fade: Math.max(0, Math.min(1, (win.out - 6) / 60))
+                lampOn: root.shown
+                lampAt: Qt.point(shape.edge, win.bodyY - y + win.pad + ringY.value - scroll.value + win.thumbH / 2)
+                lampReach: win.thumbH * 0.75
+                lampPower: 0.8
             }
         }
     }
