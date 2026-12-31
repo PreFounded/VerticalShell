@@ -257,8 +257,15 @@ Scope {
         return Quickshell.iconPath("application-x-executable", true);
     }
 
+    // Quickshell 0.3.2 on Qt 6.12 crashes when a window is destroyed with a window preview still in it (the
+    // texture is freed without a GL context). So once it is closed the previews are let go first, and the
+    // empty window draws a few frames before it is unloaded.
+    readonly property bool alive: shown || openness.value > 0.005
+    property bool emptied: true
+    onAliveChanged: if (alive) emptied = false
+
     LazyLoader {
-        active: root.shown || openness.value > 0.005
+        active: root.alive || !root.emptied
 
         PanelWindow {
             id: win
@@ -294,6 +301,12 @@ Scope {
             readonly property real out: Math.max(0, p * panelW)
 
             Item { id: everything; anchors.fill: parent }
+            FrameAnimation {
+                property int drawn: 0
+                running: !root.alive && !root.emptied
+                onRunningChanged: drawn = 0
+                onTriggered: if (++drawn > 3) root.emptied = true
+            }
             MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: root.hide(false, "click-outside") }
 
             Spring {
@@ -546,7 +559,7 @@ Scope {
                                                 ScreencopyView {
                                                     id: view
                                                     anchors.fill: parent
-                                                    captureSource: w.modelData.wayland
+                                                    captureSource: root.alive ? w.modelData.wayland : null
                                                     live: cell.isHere && root.phase === "open"
                                                 }
                                             }
